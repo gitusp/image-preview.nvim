@@ -1,0 +1,35 @@
+description = "同じ markdown を、幅の違う 2 つの窓に出す。各窓に、その窓の幅で置かれ、load は 1 回である"
+requirements = ["R2.3", "R4.1"]
+size = [60, 20]
+open = "doc.md"
+
+[files]
+"w.png" = { png = [1000, 200] }
+"doc.md" = """
+![w](w.png)
+"""
+
+[[step]]
+command = "vsplit"
+
+# 窓を閉じると、残った窓の幅で置き直される。
+[[step]]
+command = "close"
+
+[[probe]]
+step = 0
+images = [{ file = "w.png", row = 1, col = 0, cols = 60, rows = 6 }]
+
+# 左の窓は 30 列、右の窓は 29 列である。drawn は 210 と 203 で、R はどちらも 3 である。
+[[probe]]
+step = 1
+images = [
+	{ file = "w.png", row = 1, col = 0, cols = 30, rows = 3 },
+	{ file = "w.png", row = 1, col = 31, cols = 29, rows = 3 },
+]
+loads = 1
+
+[[probe]]
+step = 2
+images = [{ file = "w.png", row = 1, col = 0, cols = 60, rows = 6 }]
+loads = 1

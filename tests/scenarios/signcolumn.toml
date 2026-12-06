@@ -1,0 +1,22 @@
+description = "'signcolumn' が auto の窓で sign を置くと、イベントなしに文字の幅が減り、置き直される"
+requirements = ["R3.2"]
+size = [60, 20]
+open = "w.png"
+
+[files]
+"w.png" = { png = [1000, 200] }
+
+[[step]]
+command = "setlocal signcolumn=auto"
+
+# 文字の幅は 58 列になる。drawn = 406、R = ceil(5.8) = 6。
+[[step]]
+lua = "vim.api.nvim_buf_set_extmark(0, vim.api.nvim_create_namespace('test'), 0, 0, { sign_text = '>' })"
+
+[[probe]]
+step = 1
+images = [{ file = "w.png", row = 1, col = 0, cols = 60, rows = 6 }]
+
+[[probe]]
+step = 2
+images = [{ file = "w.png", row = 1, col = 2, cols = 58, rows = 6 }]

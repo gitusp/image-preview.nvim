@@ -1,0 +1,58 @@
+description = "返事の前はセルがない。読み込み中にバッファを消すと、返事を待たずに unload される"
+requirements = ["R2.4", "R4.2"]
+size = [60, 20]
+open = "doc.md"
+hold = true
+
+[files]
+"a.png" = { png = [70, 28] }
+"b.png" = { png = [35, 14] }
+"doc.md" = """
+![a](a.png)
+"""
+
+[[step]]
+release = true
+
+[[step]]
+input = "o![b](b.png)<Esc>"
+
+[[step]]
+command = "enew"
+
+[[step]]
+command = "bwipeout! doc.md"
+
+[[step]]
+release = true
+
+[[probe]]
+step = 0
+marked = 0
+loads = 1
+held = []
+
+[[probe]]
+step = 1
+images = [{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 }]
+
+[[probe]]
+step = 2
+images = [{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 }]
+loads = 2
+
+# 隠れたバッファも、画像を持つ。
+[[probe]]
+step = 3
+held = ["a.png"]
+unloads = []
+
+[[probe]]
+step = 4
+held = []
+unloads = [0, 1]
+
+[[probe]]
+step = 5
+held = []
+marked = 0

@@ -1,0 +1,30 @@
+description = "画像のファイルを開く。行 0 の下に置かれ、バッファは変えられず、:w は失敗する"
+requirements = ["R2.1", "R2.3"]
+size = [60, 20]
+open = "a.png"
+
+[files]
+# 144 DPI の 560 × 336 ピクセルは、280 × 168 ポイントである。C = 280 / 7 = 40、R = 168 / 14 = 12。
+"a.png" = { png = [560, 336], dpi = 144 }
+
+[[step]]
+lua = """
+local ok, err = pcall(vim.cmd.write)
+vim.v.errmsg = ""
+vim.g.result = not ok and tostring(err):match("E382") or tostring(err)
+"""
+
+[[probe]]
+step = 0
+images = [{ file = "a.png", row = 1, col = 0, cols = 40, rows = 12 }]
+held = ["a.png"]
+loads = 1
+row = 0
+screen = ""
+lua = "return { vim.api.nvim_buf_get_lines(0, 0, -1, false), vim.bo.buftype, vim.bo.modifiable, vim.bo.modified, vim.bo.filetype }"
+equals = [[""], "nowrite", false, false, ""]
+
+[[probe]]
+step = 1
+lua = "return vim.g.result"
+equals = "E382"

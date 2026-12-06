@@ -1,0 +1,32 @@
+description = "id は 0 から順に配られ、unload した id はすぐには配られない"
+requirements = ["R4.1", "R4.2"]
+size = [60, 20]
+open = "doc.md"
+
+[files]
+"a.png" = { png = [70, 28] }
+"b.png" = { png = [35, 14] }
+"doc.md" = """
+![a](a.png)
+![b](b.png)
+"""
+
+[[step]]
+command = "bwipeout"
+
+[[step]]
+command = "edit doc.md"
+
+[[probe]]
+step = 0
+ids = [0, 1]
+
+[[probe]]
+step = 1
+held = []
+unloads = [0, 1]
+
+[[probe]]
+step = 2
+ids = [0, 1, 2, 3]
+held = ["a.png", "b.png"]

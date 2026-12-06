@@ -1,0 +1,37 @@
+description = "窓より広い画像は、窓の文字の幅で置かれる。'number' と窓の幅で、C と R が変わる"
+requirements = ["R2.3", "R3.2"]
+size = [60, 20]
+open = "w.png"
+
+[files]
+# 1000 × 200 ポイント。60 列では、C = 60、drawn = 420、R = ceil(420 × 200 / 1000 / 14) = 6。
+"w.png" = { png = [1000, 200] }
+
+# 'number' で、文字の幅は 56 列になる。drawn = 392、R = ceil(5.6) = 6。
+[[step]]
+command = "set number"
+
+# 40 列では、文字の幅は 36 列になる。drawn = 252、R = ceil(3.6) = 4。
+[[step]]
+resize = [40, 20]
+
+# 40 列では、drawn = 280、R = ceil(4.0) = 4。
+[[step]]
+command = "set nonumber"
+
+[[probe]]
+step = 0
+images = [{ file = "w.png", row = 1, col = 0, cols = 60, rows = 6 }]
+
+[[probe]]
+step = 1
+images = [{ file = "w.png", row = 1, col = 4, cols = 56, rows = 6 }]
+
+[[probe]]
+step = 2
+images = [{ file = "w.png", row = 1, col = 4, cols = 36, rows = 4 }]
+
+[[probe]]
+step = 3
+images = [{ file = "w.png", row = 1, col = 0, cols = 40, rows = 4 }]
+loads = 1

@@ -1,0 +1,21 @@
+description = "大文字の拡張子の画像のファイルと、名前に $ のある画像のファイルも開く"
+requirements = ["R2.1"]
+size = [60, 20]
+open = "B.PNG"
+
+[files]
+# 72 DPI の 70 × 28 ピクセルは、70 × 28 ポイントで、10 × 2 セルである。
+"B.PNG" = { png = [70, 28] }
+"a$HOME.png" = { png = [35, 14] }
+
+# $HOME を展開せずに読む。
+[[step]]
+lua = "vim.cmd.edit(vim.fn.fnameescape('a$HOME.png'))"
+
+[[probe]]
+step = 0
+images = [{ file = "B.PNG", row = 1, col = 0, cols = 10, rows = 2 }]
+
+[[probe]]
+step = 1
+images = [{ file = "a$HOME.png", row = 1, col = 0, cols = 5, rows = 1 }]

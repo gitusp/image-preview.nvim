@@ -1,0 +1,48 @@
+description = "GUI のチャンネルの ChanInfo でセルの大きさが変わると、置き直される。ほかのチャンネルでは置き直さない"
+requirements = ["R3.1"]
+size = [60, 20]
+open = "a.png"
+
+[files]
+"a.png" = { png = [560, 336], dpi = 144 }
+
+# 11 × 21 ポイントのセル。C = ceil(280 / 11) = 26、drawn = min(286, 280) = 280、R = ceil(168 / 21) = 8。
+[[step]]
+client_info = { neovim_gui_scale = "1", neovim_gui_image = "1", neovim_gui_cell_width = "11", neovim_gui_cell_height = "21" }
+
+# ほかのチャンネルが、別のセルの大きさを入れる。
+[[step]]
+lua = """
+local chan = vim.fn.sockconnect("pipe", vim.fn.serverstart(), { rpc = true })
+vim.rpcnotify(chan, "nvim_set_client_info", "other", {}, "remote", {}, { neovim_gui_image = "1", neovim_gui_cell_width = "20", neovim_gui_cell_height = "40" })
+"""
+
+# 読めない値では、前の値のまま。
+[[step]]
+client_info = { neovim_gui_scale = "1", neovim_gui_image = "1", neovim_gui_cell_width = "x", neovim_gui_cell_height = "21" }
+
+[[step]]
+client_info = { neovim_gui_scale = "1", neovim_gui_image = "1", neovim_gui_cell_width = "7", neovim_gui_cell_height = "14" }
+
+[[probe]]
+step = 0
+images = [{ file = "a.png", row = 1, col = 0, cols = 40, rows = 12 }]
+
+[[probe]]
+step = 1
+images = [{ file = "a.png", row = 1, col = 0, cols = 26, rows = 8 }]
+
+[[probe]]
+step = 2
+images = [{ file = "a.png", row = 1, col = 0, cols = 26, rows = 8 }]
+lua = "return #vim.tbl_filter(function(c) return c.client and c.client.name == 'other' end, vim.api.nvim_list_chans())"
+equals = 1
+
+[[probe]]
+step = 3
+images = [{ file = "a.png", row = 1, col = 0, cols = 26, rows = 8 }]
+
+[[probe]]
+step = 4
+images = [{ file = "a.png", row = 1, col = 0, cols = 40, rows = 12 }]
+loads = 1

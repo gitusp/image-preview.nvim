@@ -1,0 +1,28 @@
+description = "約束の属性がなければ、何もしない。画像のファイルは、nvim がそのまま読む"
+requirements = ["R1.2"]
+size = [60, 20]
+open = "a.png"
+attributes = {}
+
+[files]
+"a.png" = { png = [70, 28] }
+"doc.md" = """
+![a](a.png)
+"""
+
+[[step]]
+command = "edit doc.md"
+
+[[probe]]
+step = 0
+loads = 0
+marked = 0
+lua = "return { vim.bo.buftype, vim.api.nvim_buf_get_lines(0, 0, 1, false)[1]:find('PNG', 1, true) ~= nil, vim.fn.exists('#image_preview'), package.loaded['image_preview.layout'] == nil }"
+equals = ["", true, 0, true]
+
+[[probe]]
+step = 1
+loads = 0
+marked = 0
+lua = "return #vim.api.nvim_buf_get_extmarks(0, -1, 0, -1, {})"
+equals = 0

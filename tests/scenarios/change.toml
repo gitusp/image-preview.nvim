@@ -1,0 +1,71 @@
+description = "ファイルが変わると、新しい id で読み、返事の後に置き直してから古い id を unload する"
+requirements = ["R4.3"]
+size = [60, 20]
+open = "a.png"
+hold = true
+
+[files]
+"a.png" = { png = [70, 28] }
+
+[[step]]
+release = true
+
+[[step]]
+write = { "a.png" = { png = [140, 56] } }
+
+[[step]]
+focus = false
+
+[[step]]
+focus = true
+
+[[step]]
+release = true
+
+[[step]]
+write = { "a.png" = { delete = true } }
+
+[[step]]
+focus = false
+
+[[step]]
+focus = true
+
+[[step]]
+write = { "a.png" = { png = [35, 14] } }
+
+[[step]]
+focus = false
+
+[[step]]
+focus = true
+
+[[step]]
+release = true
+
+[[probe]]
+step = 1
+images = [{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 }]
+ids = [0]
+
+# 返事までは、古い id のセルが残る。
+[[probe]]
+step = 4
+images = [{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 }]
+ids = [0, 1]
+unloads = []
+
+[[probe]]
+step = 5
+images = [{ file = "a.png", row = 1, col = 0, cols = 20, rows = 4 }]
+unloads = [0]
+
+[[probe]]
+step = 8
+marked = 0
+unloads = [0, 1]
+
+[[probe]]
+step = 12
+images = [{ file = "a.png", row = 1, col = 0, cols = 5, rows = 1 }]
+ids = [0, 1, 2]

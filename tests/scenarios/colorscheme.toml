@@ -1,0 +1,21 @@
+description = "colorscheme を読んだ後も、画像のセルは印を持つ"
+requirements = ["R3.4"]
+size = [60, 20]
+open = "a.png"
+
+[files]
+"a.png" = { png = [70, 28] }
+
+[[step]]
+command = "colorscheme blue"
+
+[[step]]
+command = "hi clear | doautocmd ColorScheme"
+
+[[probe]]
+step = 1
+images = [{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 }]
+
+[[probe]]
+step = 2
+images = [{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 }]

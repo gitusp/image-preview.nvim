@@ -1,0 +1,54 @@
+description = "窓の文字の高さが変わると、背の高い画像が置き直される。:split の 2 つの窓には、各窓の高さで置かれる。'winbar' と 'cmdheight' でも置き直される"
+requirements = ["R2.3", "R3.2"]
+size = [40, 14]
+open = "t.png"
+
+[files]
+# 280 × 560 ポイント。窓の文字の行が h 行なら、C = R = h − 1 である。
+"t.png" = { png = [280, 560] }
+
+[[step]]
+command = "split"
+
+[[step]]
+command = "only"
+
+[[step]]
+command = "set winbar=bar"
+
+[[step]]
+command = "set cmdheight=3"
+
+[[step]]
+command = "set winbar= cmdheight=1"
+
+[[probe]]
+step = 0
+images = [{ file = "t.png", row = 1, col = 0, cols = 11, rows = 11 }]
+
+# 上の窓は 6 行、下の窓は 5 行である。
+[[probe]]
+step = 1
+images = [
+	{ file = "t.png", row = 1, col = 0, cols = 5, rows = 5 },
+	{ file = "t.png", row = 8, col = 0, cols = 4, rows = 4 },
+]
+loads = 1
+
+[[probe]]
+step = 2
+images = [{ file = "t.png", row = 1, col = 0, cols = 11, rows = 11 }]
+
+# 'winbar' は、窓の文字の行を 1 行減らす。
+[[probe]]
+step = 3
+images = [{ file = "t.png", row = 2, col = 0, cols = 10, rows = 10 }]
+
+[[probe]]
+step = 4
+images = [{ file = "t.png", row = 2, col = 0, cols = 8, rows = 8 }]
+
+[[probe]]
+step = 5
+images = [{ file = "t.png", row = 1, col = 0, cols = 11, rows = 11 }]
+loads = 1
