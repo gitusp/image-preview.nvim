@@ -223,12 +223,14 @@ URL の画像は、プラグインが `curl` で取り、ファイルに保存�
 - `vim.system` で、次の引数の `curl` を動かす。シェルは通さない。
 
 ```
-curl --silent --show-error --fail --location --max-redirs 5
+curl --disable --globoff --silent --show-error --fail --location --max-redirs 5
      --proto =http,https --proto-redir =http,https
      --connect-timeout 10 --max-time 60 --max-filesize 67108864
      --output <一時ファイル> --url <URL>
 ```
 
+- `--disable` で、使う人の `.curlrc` を読まない。`.curlrc` に宛先を限らないヘッダーがあれば、markdown を書いた人が決めた接続先にも届くからである。`--disable` は、最初の引数のときだけ効く。proxy は、`http_proxy` などの環境変数で渡せる。`--disable` でも、`http_proxy` の proxy に接続することを、curl 8.7.1 で確かめた。2026-12-07 に、1 回である。
+- `--globoff` で、URL の `[]` と `{}` を広げない。広げると、1 つの画像の URL が、`[1-99999]` で 99999 回の取得になる。
 - `--url` で渡すので、`-` で始まる URL も、オプションとして読まれない。
 - `--proto` と `--proto-redir` で、`file:` などへの redirect を断る。
 - 一時ファイルは、保存先の名前に、nvim の pid と、nvim の中で数えた番号を付けた名前である。`curl` が終わったら、`os.rename` で保存先に移す。GUI に、書き途中のファイルを読ませないためである。2 つの nvim が同じ URL を取っても、互いの一時ファイルを壊さない。
@@ -461,6 +463,7 @@ images = [{ file = "a.png", row = 1, col = 0, cols = 40, rows = 12 }]
 | `ids` | `id` は 0 から順に配られ、unload した `id` はすぐには配られない | R4.1 |
 | `release` | 画像を参照するバッファをすべて消すと、すべての画像が unload される。画像のファイルを `:e` で開き直すと、新しい `id` で読む | R4.2 |
 | `url` | HTTP の URL の画像が、キャッシュのディレクトリに保存され、置かれる。404 の URL には置かない。insert モードで打った途中の URL は取らない。バッファを開き直すと、取れた URL は取り直さず、取れなかった URL はもう一度取る | R5.1 |
+| `curl` | HOME の `.curlrc` が足す URL を、`curl` は取らない。`[1-2]` を含む URL は、広げずに 1 回だけ取り、置く | R5.1 |
 | `colorscheme` | `:colorscheme blue` の後と、`:hi clear` の後の `ColorScheme` でも、画像のセルは印を持つ | R3.4 |
 | `scroll` | 窓より背の高い画像は、窓の文字の高さ − 1 行に収まる大きさで置かれる。`<C-e>` と `<C-y>` で送ると、画像の行を窓の先頭にしても、次の行を窓の先頭にしても、全体が見える。画像の行が折り返すと、次の行を先頭にしたときに全体が見える。上が切れた置き場所の、見えている行が正しい位置にある。カーソルは窓の中にある | R2.3 |
 | `height` | 背の高い画像の窓を `:split` すると、各窓の高さで置かれる。`:only`、'winbar'、'cmdheight' でも置き直される。load は 1 回である | R2.3, R3.2 |
