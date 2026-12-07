@@ -19,6 +19,7 @@ local M = {}
 ---@field stamp string? The file's stamp at the last load, nil when there was no file.
 ---@field shown image_preview.Shown? What the cells use.
 ---@field pending integer? The id of a load that the GUI has not answered.
+---@field error string? The GUI's error for the last load, nil when the GUI read the file.
 ---@field fetch "deferred"|"running"|"failed"|nil Where the URL's fetch is, before the image is saved.
 ---@field holders table<integer, true> The buffers that hold the image.
 
@@ -29,9 +30,9 @@ local images = {}
 local by_id = {}
 local next_id = 0
 
--- Called after an image's shown changed, with the GUI's error when a load failed. The cells that
--- used the old shown must be gone when it returns.
----@type fun(img: image_preview.Image, err: string?)
+-- Called after an image's shown or error changed. The cells that used the old shown must be gone
+-- when it returns.
+---@type fun(img: image_preview.Image)
 M.on_change = function() end
 
 ---@return string?
@@ -194,16 +195,18 @@ function M.reply(data)
 	local width, height = data.width, data.height
 	if data.error == nil and type(width) == "number" and type(height) == "number" and width > 0 and height > 0 then
 		img.shown = { id = id, width = width, height = height }
+		img.error = nil
 		M.on_change(img)
 	else
 		img.shown = nil
+		img.error = tostring(data.error or "no size in the reply")
 		if data.error ~= nil then
 			-- The GUI holds nothing for a load it failed.
 			by_id[id] = nil
 		else
 			unload(id)
 		end
-		M.on_change(img, tostring(data.error or "no size in the reply"))
+		M.on_change(img)
 	end
 	if old then
 		unload(old.id)

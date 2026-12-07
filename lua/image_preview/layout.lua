@@ -299,8 +299,10 @@ local function attach(buf)
 	sync_all(vim.fn.win_findbuf(buf))
 end
 
--- Sets the one row of an image file's buffer.
-local function set_row(buf, text)
+-- Sets the one row of an image file's buffer: why the GUI could not read the file, or nothing.
+---@param img image_preview.Image
+local function set_row(buf, img)
+	local text = img.error and img.error:gsub("\n", " ") or ""
 	if api.nvim_buf_get_lines(buf, 0, -1, false)[1] == text and api.nvim_buf_line_count(buf) == 1 then
 		return
 	end
@@ -319,21 +321,20 @@ local function open_file(buf)
 	bo.buftype = "nowrite"
 	bo.swapfile = false
 	bo.undolevels = -1
-	set_row(buf, "")
-	bo.modifiable = false
 	---@type image_preview.Buffer
 	local b = { file = true, rows = {}, held = {} }
 	buffers[buf] = b
 	local img = images.hold(vim.fs.normalize(api.nvim_buf_get_name(buf), { expand_env = false }), false, buf)
 	b.held[img] = true
+	set_row(buf, img)
+	bo.modifiable = false
 	b.rows[api.nvim_buf_set_extmark(buf, anchors, 0, 0, MARK)] = { img }
 	sync_all(vim.fn.win_findbuf(buf))
 end
 
--- Places again the rows that show an image whose shown changed, in every view.
+-- Places again the rows that show an image whose shown or error changed, in every view.
 ---@param img image_preview.Image
----@param err string?
-images.on_change = function(img, err)
+images.on_change = function(img)
 	for buf in pairs(img.holders) do
 		local b = buffers[buf]
 		if b then
@@ -350,8 +351,7 @@ images.on_change = function(img, err)
 				end
 			end
 			if b.file then
-				-- The row says why there is no image, until a load succeeds.
-				set_row(buf, err and err:gsub("\n", " ") or "")
+				set_row(buf, img)
 			end
 		end
 	end
