@@ -61,7 +61,7 @@ end
 ---@param img image_preview.Image
 ---@return boolean
 function M.loaded(img)
-	return require("image_preview.images").in_gui(img)
+	return img.shown ~= nil or img.pending ~= nil
 end
 
 -- Why the GUI could not read the image, from its reply to the last load. Nil before the first
@@ -83,12 +83,9 @@ end
 ---@return table[]?
 function M.lines(img, width, height)
 	local cols, rows = require("image_preview.images").fit(img, width, height)
-	if not cols then
-		return nil
+	if cols then
+		return require("image_preview.contract").lines(img.shown.id, cols, rows)
 	end
-	local lines = {}
-	require("image_preview.contract").lines(img.shown.id, cols, rows, lines)
-	return lines
 end
 
 return M

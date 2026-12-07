@@ -24,7 +24,7 @@ local function dir()
 end
 
 -- The file where the URL's image is saved.
-function M.path(url)
+local function file(url)
 	return vim.fs.joinpath(dir(), vim.fn.sha256(url))
 end
 
@@ -32,12 +32,12 @@ local pump
 
 ---@param f image_preview.Fetch
 local function start(f)
-	local path = M.path(f.url)
+	local path = file(f.url)
 	vim.fn.mkdir(dir(), "p")
 	count = count + 1
 	-- The GUI must not read a file that curl is still writing.
 	local part = ("%s.%d.%d.part"):format(path, vim.fn.getpid(), count)
-	local ok, proc = pcall(vim.system, {
+	f.proc = vim.system({
 		"curl",
 		"--disable",
 		"--globoff",
@@ -64,11 +64,12 @@ local function start(f)
 	}, {}, function(result)
 		vim.schedule(function()
 			running = running - 1
-			if fetches[f.url] ~= f then
+			local canceled = fetches[f.url] ~= f
+			if canceled then
 				os.remove(part)
 			else
 				fetches[f.url] = nil
-				-- vim.system reports a killed curl with code 0 (design.md URL の画像).
+				-- vim.system reports a curl that another process killed with code 0 (design.md URL の画像).
 				if result.code == 0 and result.signal == 0 and os.rename(part, path) then
 					saved[f.url] = true
 					f.done(path)
@@ -80,14 +81,7 @@ local function start(f)
 			pump()
 		end)
 	end)
-	if ok then
-		running = running + 1
-		f.proc = proc
-	else
-		-- No curl.
-		fetches[f.url] = nil
-		f.done(nil)
-	end
+	running = running + 1
 end
 
 function pump()
@@ -104,7 +98,7 @@ end
 ---@param url string
 ---@param done fun(path: string?)
 function M.fetch(url, done)
-	local path = M.path(url)
+	local path = file(url)
 	if saved[url] and vim.uv.fs_stat(path) then
 		done(path)
 		return
