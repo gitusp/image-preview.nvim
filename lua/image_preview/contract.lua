@@ -17,12 +17,8 @@ M.cell_width, M.cell_height = 0, 0
 -- The cell size in a client's attributes, when they follow version 1 of the contract.
 ---@return number?, number?
 local function cell_size(attrs)
-	if not attrs or attrs.neovim_gui_image ~= "1" then
-		return nil
-	end
-	local w, h = tonumber(attrs.neovim_gui_cell_width), tonumber(attrs.neovim_gui_cell_height)
-	if w and h and w > 0 and h > 0 then
-		return w, h
+	if attrs and attrs.neovim_gui_image == "1" then
+		return tonumber(attrs.neovim_gui_cell_width), tonumber(attrs.neovim_gui_cell_height)
 	end
 end
 
@@ -39,12 +35,11 @@ function M.find()
 	return false
 end
 
--- Reads the cell size again from the GUI's attributes. Returns whether it changed. A value that
--- cannot be read leaves the size as it was.
+-- Reads the cell size again from the GUI's attributes. Returns whether it changed.
 ---@return boolean
 function M.update(attrs)
 	local w, h = cell_size(attrs)
-	if not w or (w == M.cell_width and h == M.cell_height) then
+	if w == M.cell_width and h == M.cell_height then
 		return false
 	end
 	M.cell_width, M.cell_height = w, h

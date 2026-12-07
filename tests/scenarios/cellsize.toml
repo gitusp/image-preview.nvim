@@ -1,4 +1,4 @@
-description = "GUI のチャンネルの ChanInfo でセルの大きさが変わると、置き直され、cell_size は新しい大きさを返す。ほかのチャンネルと読めない値では、どちらも変わらない"
+description = "GUI のチャンネルの ChanInfo でセルの大きさが変わると、置き直され、cell_size は新しい大きさを返す。ほかのチャンネルの ChanInfo では、どちらも変わらない"
 requirements = ["R3.1", "R6.1"]
 size = [60, 20]
 open = "a.png"
@@ -23,10 +23,6 @@ local chan = vim.fn.sockconnect("pipe", vim.fn.serverstart(), { rpc = true })
 vim.rpcnotify(chan, "nvim_set_client_info", "other", {}, "remote", {}, { neovim_gui_image = "1", neovim_gui_cell_width = "20", neovim_gui_cell_height = "40" })
 """
 
-# 読めない値では、前の値のまま。
-[[step]]
-client_info = { neovim_gui_scale = "1", neovim_gui_image = "1", neovim_gui_cell_width = "x", neovim_gui_cell_height = "21" }
-
 [[step]]
 client_info = { neovim_gui_scale = "1", neovim_gui_image = "1", neovim_gui_cell_width = "7", neovim_gui_cell_height = "14" }
 
@@ -46,10 +42,6 @@ equals = 1
 
 [[probe]]
 step = 3
-images = [{ file = "a.png", row = 1, col = 0, cols = 26, rows = 8 }]
-
-[[probe]]
-step = 4
 images = [{ file = "a.png", row = 1, col = 0, cols = 40, rows = 12 }]
 loads = 1
 
@@ -71,10 +63,5 @@ equals = [[11, 21], [[7, 14], [11, 21]]]
 
 [[probe]]
 step = 3
-lua = "return { { require('image_preview').cell_size() }, sizes }"
-equals = [[11, 21], [[7, 14], [11, 21]]]
-
-[[probe]]
-step = 4
 lua = "return { { require('image_preview').cell_size() }, sizes }"
 equals = [[7, 14], [[7, 14], [11, 21], [7, 14]]]

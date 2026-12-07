@@ -56,12 +56,12 @@ neovim-gui で、画像を nvim の窓の中に見たい。neovim-gui の issue 
 `setup` のときに、プラグインは GUI の約束を確かめる。次のどちらかなら、プラグインは何もしない。autocmd も、namespace も、ハイライトのグループも作らない。`api` は nil のままである。
 
 - `vim.api.nvim__ns_set` がない。`nvim__ns_set` は、名前が `nvim__` で始まる、安定と約束されていない API である。これがなければ、窓ごとの置き場所を作れない。
-- `nvim_list_uis()` の各 UI の `chan` を `nvim_get_chan_info` に渡し、`client.attributes` を読む。`neovim_gui_image` が `"1"` で、`neovim_gui_cell_width` と `neovim_gui_cell_height` が正の数の UI がない。
+- `nvim_list_uis()` の各 UI の `chan` を `nvim_get_chan_info` に渡し、`client.attributes` を読む。`neovim_gui_image` が `"1"` の UI がない。
 
 確かめ方は、次のとおりである。
 
 - 値が `"1"` でない UI は、約束を使わない。プラグインの知らない版だからである。
-- セルの大きさの文字列は、`tonumber` で読む。読めない値と 0 以下の値は、属性がないのと同じに扱う。GUI は、`"7"` や `"7.5"` を送る ([D12](#d12-使い手も-gui-も作らない状態は扱わない))。
+- セルの大きさの文字列は、`tonumber` で読む。値は確かめない。版 1 の GUI は、`"7"` や `"7.5"` のような正の数を、幅と高さの両方に送る ([D12](#d12-使い手も-gui-も作らない状態は扱わない))。
 - 条件に合う UI があれば、最初に見つけた UI の `chan` を GUI のチャンネルとし、その属性のセルの大きさを使う。`api` を 1 にする。
 - 確かめるのは、`setup` のときの 1 回だけである。後から attach した UI と、外れた UI は見ない。
 - nvim は、`--embed` のとき、`nvim_ui_attach` を受け取ってから init.lua を読む。neovim-gui は、attach の前に `nvim_set_client_info` を送る。そのため、init.lua の中の `setup` は属性を読める。根拠は neovim-gui の D51 にある。
@@ -236,7 +236,7 @@ R = ceil(drawn × height / width / cell_height)
 | 窓に出たバッファ | `BufWinEnter` | そのバッファが持つ画像のうち、GUI が手放した画像を、新しい `id` で load する。返事のときに置き直す |
 | API の使い手の画像のセル | User autocmd `ImagePreviewChanged` | 使い手が、`data.src` の画像のセルを置き直す |
 
-- `ChanInfo` では、`v:event.info.id` が GUI のチャンネルのときだけ置き直す。セルの大きさは、`v:event.info.client.attributes` から読み直す。読めなければ、前の値のまま置き直さない。
+- `ChanInfo` では、`v:event.info.id` が GUI のチャンネルのときだけ置き直す。セルの大きさは、`v:event.info.client.attributes` から読み直す。前の値と同じなら、置き直さない。
 - `OptionSet` は、'number'、'relativenumber'、'numberwidth'、'signcolumn'、'foldcolumn'、'statuscolumn' である。どれも `textoff` を変える。local の値でも、すべての窓を見る。幅も高さも変わらない窓は、置き直さない。
 - 'signcolumn' が `auto` で sign が現れたときのように、イベントなしで幅が変わることがある。`on_end` は、`flush` の前に新しい幅を見る。ここで置いた extmark は、その `flush` で描かれる。markdown-style.nvim と同じ方法である。
 - 'winbar' を足すと、窓の文字の高さが 1 行減る。nvim 0.12.7 は、このとき `WinResized` を起こさなかった。'cmdheight' では起こした。2026-12-06 に、1 回ずつ確かめた。'winbar' の高さも、`on_end` が見る。
@@ -340,7 +340,7 @@ curl --disable --globoff --silent --show-error --fail --location --max-redirs 5
 | ID | 要件 | 確認 |
 |---|---|---|
 | R1.1 | プラグインは、使う人が init.lua で `setup` を呼んだときだけ動く。GUI はプラグインを読み込まない。 | M |
-| R1.2 | `setup` のときに、`vim.api.nvim__ns_set` がないか、`neovim_gui_image` が `"1"` で、セルの大きさの読める UI がなければ、プラグインは何もしない。`api` は nil である。画像のファイルは、nvim がそのまま読む。 | G |
+| R1.2 | `setup` のときに、`vim.api.nvim__ns_set` がないか、`neovim_gui_image` が `"1"` の UI がなければ、プラグインは何もしない。`api` は nil である。画像のファイルは、nvim がそのまま読む。 | G |
 | R2.1 | 約束の UI があれば、[画像のファイルを開く](#画像のファイルを開く) のパターンのファイルを開くと、空の行 1 つのバッファの、行 0 の下に画像が置かれる。バッファは変えられず、`:w` は失敗する。GUI が読めなければ、行 0 に GUI の `error` が書かれる。名前が `/` で始まらないバッファには、何もしない。 | G |
 | R2.3 | 置き場所の幅と高さは、[置き場所](#置き場所) の式で、枠から決まる。各セルの文字列は、画像の `id`、置き場所の中の行と列、置き場所の幅を表す。画像のファイルは、窓ごとに、その窓の幅と高さで置かれる。 | G |
 | R2.4 | どの `flush` でも、画像のセルの `id` は、GUI が読み終えて返事をした `id` である。ただし、どの窓にも出ていないので GUI に unload させた `id` は、次の返事までセルに残る。この `id` のセルは、unload の後、そのセルのない `flush` を経てから、窓に戻ったときに出る。GUI は、そのセルを背景だけで描く。API の使い手が `ImagePreviewChanged` の中で置き直せば、使い手のセルも同じである。 | G |
@@ -674,7 +674,7 @@ issue #8 の案は、関数 `error(img)` と、`lines` の 2 つ目の戻り値�
 
 次のように扱う。
 
-- 返すのは、GUI がチャンネルの属性で最後に知らせた値である。ほかのチャンネルの `ChanInfo` と、読めない値では変わらない。
+- 返すのは、GUI がチャンネルの属性で最後に知らせた値である。ほかのチャンネルの `ChanInfo` では変わらない。
 - セルの大きさが変わると、セルのある画像ごとに `ImagePreviewChanged` が起きる。`cell_size` は、そのときにはもう新しい大きさを返す。使い手は、その中で読み直す。
 - `api` は 1 のままである ([D9](#d9-api-に関数を足してもapi-は-1-のままにする))。使い手は、`cell_size` があるかを確かめてから呼ぶ。markdown-style.nvim は、`cell_size` のない版と組むと、画素の `width` と `height` を使わない。どちらのプラグインを先に更新しても動く。
 
@@ -832,7 +832,7 @@ images = [{ file = "a.png", row = 1, col = 0, cols = 40, rows = 12 }]
 | `oil` | oil.nvim の preview の代わりに、`BufReadCmd` のパターンを `glob2regpat` で `a.png` に当てる。合えば `bufadd` のバッファを、合わなければファイルの中身の scratch のバッファを、縦に分けた窓に出す。その窓に画像が置かれ、load は 1 回である | R2.1 |
 | `wide` | 窓より広い画像は、窓の文字の幅で置かれる。'number' を入れ、窓の幅を変えると、C と R が変わる | R2.3, R3.2 |
 | `signcolumn` | 'signcolumn' が `auto` の窓で、sign を置くと、同じ `flush` から C が減る | R3.2 |
-| `cellsize` | `client_info` でセルの大きさを変えると、置き直される。`cell_size` は、`ImagePreviewChanged` の中でも後でも、新しい大きさを返す。ほかのチャンネルの `ChanInfo` と、読めない値では、置き直さず、`cell_size` も変わらない | R3.1, R6.1 |
+| `cellsize` | `client_info` でセルの大きさを変えると、置き直される。`cell_size` は、`ImagePreviewChanged` の中でも後でも、新しい大きさを返す。ほかのチャンネルの `ChanInfo` では、置き直さず、`cell_size` も変わらない | R3.1, R6.1 |
 | `split` | 同じ画像のファイルを、幅の違う 2 つの窓に出す。各窓に、その窓の幅の C で置かれる。load は 1 回である。窓を閉じると、残った窓の幅で置き直される | R2.3, R4.1 |
 | `hold` | API で持った画像は、返事の前はセルがなく、`loaded` は真、`lines` は nil である。返事の後に置かれる。幅 0 の `lines` は nil である。読み込み中の画像を手放すと、返事を待たずに unload され、`loaded` は偽になる | R2.4, R4.2, R6.1 |
 | `change` | ファイルを書き換えて `FocusGained` を送る。返事までは古い `id` のセルが残り、返事の後で新しい `id` で置き直され、古い `id` が unload される。ファイルを消すと、セルが消えて unload される | R4.3 |
@@ -857,10 +857,9 @@ images = [{ file = "a.png", row = 1, col = 0, cols = 40, rows = 12 }]
 | `height` | 背の高い画像の窓を `:split` すると、各窓の高さで置かれる。`:only`、'winbar'、'cmdheight' でも置き直される。load は 1 回である | R2.3, R3.2 |
 | `tui` | `attributes = {}` なら、何もしない。画像のファイルは、nvim がそのまま読む。`api` は nil である | R1.2 |
 | `version` | `neovim_gui_image` が `"2"` なら、何もしない。`api` は nil である | R1.2 |
-| `nocell` | セルの大きさが `"0"` か、ないなら、何もしない。`api` は nil である | R1.2 |
 | `nsset` | `before` で `vim.api.nvim__ns_set` を消すと、何もしない。`api` は nil である | R1.2 |
 
-2026-12-07 に、`python3 tests/run.py` で、34 個のシナリオがすべて通った。nvim 0.12.7 と curl 8.7.1 で、2 回である。
+2026-12-08 に、`python3 tests/run.py` で、33 個のシナリオがすべて通った。nvim 0.12.7 と curl 8.7.1 で、2 回である。
 
 ### 手動で確認すること
 
