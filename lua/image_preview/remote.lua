@@ -14,8 +14,9 @@ local count = 0
 
 ---@type table<string, image_preview.Fetch>
 local fetches = {}
----@type image_preview.Fetch[]
+---@type table<integer, image_preview.Fetch>
 local queue = {}
+local head, tail = 1, 0
 local running = 0
 local LIMIT = 4
 
@@ -85,8 +86,10 @@ local function start(f)
 end
 
 function pump()
-	while running < LIMIT and #queue > 0 do
-		local f = table.remove(queue, 1)
+	while running < LIMIT and head <= tail do
+		local f = queue[head]
+		queue[head] = nil
+		head = head + 1
 		if fetches[f.url] == f then
 			start(f)
 		end
@@ -105,7 +108,8 @@ function M.fetch(url, done)
 	end
 	local f = { url = url, done = done }
 	fetches[url] = f
-	table.insert(queue, f)
+	tail = tail + 1
+	queue[tail] = f
 	pump()
 end
 
