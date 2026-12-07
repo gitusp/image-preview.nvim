@@ -1,0 +1,35 @@
+description = "oil.nvim の preview は、BufReadCmd のパターンが作業ディレクトリからの名前に合う画像のファイルを、バッファで出す。その窓に画像が置かれる"
+requirements = ["R2.1"]
+size = [60, 20]
+open = "note.txt"
+
+[files]
+"a.png" = { png = [70, 28] }
+"note.txt" = "note\n"
+
+[[step]]
+lua = """
+local name = "a.png"
+local matched = false
+for _, au in ipairs(vim.api.nvim_get_autocmds({ event = "BufReadCmd" })) do
+	if vim.fn.match(name, vim.fn.glob2regpat(au.pattern)) >= 0 then
+		matched = true
+	end
+end
+local buf
+if matched then
+	buf = vim.fn.bufadd(name)
+else
+	buf = vim.api.nvim_create_buf(false, true)
+	vim.bo[buf].buftype = "nofile"
+	vim.api.nvim_buf_set_lines(buf, 0, -1, false, vim.split(table.concat(vim.fn.readfile(name), "\\n"), "\\n"))
+end
+vim.cmd.sbuffer({ args = { buf }, mods = { vertical = true } })
+"""
+
+[[probe]]
+step = 1
+images = [{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 }]
+loads = 1
+lua = "return { vim.fn.bufname(), vim.bo.buftype }"
+equals = ["a.png", "nowrite"]
