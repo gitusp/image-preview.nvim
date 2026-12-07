@@ -229,7 +229,7 @@ class Nvim:
     def __exit__(self, *exc):
         self.close()
 
-    def close(self):
+    def quit(self):
         if self.proc.poll() is None:
             try:
                 self.notify("nvim_command", "qa!")
@@ -237,6 +237,9 @@ class Nvim:
             except (Fail, OSError, subprocess.TimeoutExpired):
                 self.proc.kill()
                 self.proc.wait()
+
+    def close(self):
+        self.quit()
         self.proc.stdin.close()
         self.proc.stdout.close()
         self.stderr.close()
@@ -422,6 +425,13 @@ class Server:
         self.serve.set()
         self.httpd.shutdown()
         self.httpd.server_close()
+
+
+def copies_of_www(directory):
+    www = directory / "www"
+    served = {p.read_bytes() for p in www.rglob("*") if p.is_file()}
+    return sorted(str(p.relative_to(directory)) for p in directory.rglob("*")
+                  if p.is_file() and www not in p.parents and p.read_bytes() in served)
 
 
 # ---------------------------------------------------------------- the fake GUI
@@ -863,6 +873,8 @@ def run_scenario(path, shown=None):
             errors.append(f"step {step}: {e}")
         finally:
             server.close()
+        nv.quit()
+        errors.extend(f"after nvim exited: {name} holds the bytes of a file under www" for name in copies_of_www(nv.dir))
         for m in nv.msgs:
             if m[0] == 1 and m[1] in gui.replies and m[2] is not None:
                 errors.append(f"a reply's autocmd failed: {m[2]}")

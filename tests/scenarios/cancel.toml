@@ -37,11 +37,11 @@ equals = 0
 [[probe]]
 step = 4
 requests = ["/a.png?1", "/a.png?2", "/a.png?3", "/a.png?4"]
-lua = "return #vim.fn.glob(vim.fn.stdpath('cache') .. '/image-preview/*', true, true)"
+lua = "return #vim.iter(vim.fs.dir(vim.fs.dirname(vim.fn.tempname()))):filter(function(_, type) return type == 'file' end):totable()"
 equals = 0
 
 [[probe]]
 step = 7
 concurrent = 4
-lua = "return #vim.fn.glob(vim.fn.stdpath('cache') .. '/image-preview/*', true, true)"
+lua = "return #vim.iter(vim.fs.dir(vim.fs.dirname(vim.fn.tempname()))):filter(function(_, type) return type == 'file' end):totable()"
 equals = 6

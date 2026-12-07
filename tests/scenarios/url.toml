@@ -1,4 +1,4 @@
-description = "HTTP の URL の画像を、キャッシュのディレクトリに保存して置く。取れない URL には置かない。手放した後にまた持つと、取れた URL は取り直さず、取れなかった URL はもう一度取る"
+description = "HTTP の URL の画像を、nvim のセッションの一時ディレクトリに保存して置く。取れない URL には置かない。手放した後にまた持つと、取れた URL は取り直さず、取れなかった URL はもう一度取る"
 requirements = ["R5.1"]
 size = [60, 20]
 
@@ -30,8 +30,18 @@ wait = "consumer.placed == 1"
 step = 3
 images = [{ row = 1, col = 0, cols = 10, rows = 2 }]
 requests = ["/r.png", "/none.png"]
-lua = "return vim.uv.fs_stat(vim.fs.joinpath(vim.fn.stdpath('cache'), 'image-preview', vim.fn.sha256('{server}/r.png'))) ~= nil"
-equals = true
+# nvim のセッションの一時ディレクトリのファイルは、r.png の画像 1 つである。
+lua = '''
+local dir = vim.fs.dirname(vim.fn.tempname())
+local saved = {}
+for name, type in vim.fs.dir(dir) do
+	if type == 'file' then
+		table.insert(saved, vim.fn.readblob(vim.fs.joinpath(dir, name)) == vim.fn.readblob('{dir}/www/r.png'))
+	end
+end
+return saved
+'''
+equals = [true]
 
 [[probe]]
 step = 4
@@ -43,5 +53,5 @@ step = 7
 images = [{ row = 1, col = 0, cols = 10, rows = 2 }]
 requests = ["/r.png", "/none.png", "/none.png"]
 loads = 2
-lua = "return #vim.fn.glob(vim.fn.stdpath('cache') .. '/image-preview/*', true, true)"
+lua = "return #vim.iter(vim.fs.dir(vim.fs.dirname(vim.fn.tempname()))):filter(function(_, type) return type == 'file' end):totable()"
 equals = 1

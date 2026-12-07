@@ -741,7 +741,7 @@ images = [{ file = "a.png", row = 1, col = 0, cols = 40, rows = 12 }]
 ```
 
 - nvim は、`nvim --embed --clean -n -i NONE` で起動する。`--cmd` で、リポジトリを 'runtimepath' の先頭に足す。パスは、環境変数で渡し、Lua の `vim.opt` で足す。
-- `HOME`、`TMPDIR`、`XDG_*` は、テストごとの一時ディレクトリにする。`stdpath("cache")` も、その中になる。
+- `HOME`、`TMPDIR`、`XDG_*` は、テストごとの一時ディレクトリにする。nvim のセッションの一時ディレクトリも、その中になる。`vim.fn.tempname()` は、このディレクトリの中のパスを返す。
 - 手順 0 は、neovim-gui の起動と同じ要求を送る。`nvim_set_client_info` の名前は `neovim-gui`、`attributes` は `{neovim_gui_scale = "1", neovim_gui_image = "1", neovim_gui_cell_width = "7", neovim_gui_cell_height = "14"}` である。`nvim_ui_attach` は `{ext_linegrid = true, ext_hlstate = true, rgb = true}` で送る。続けて、`before` の Lua と `setup` を `nvim_exec_lua` で動かし、API の使い手 `CONSUMER` を読み込み、`open` のファイルを開く。
 - `attributes` を書くと、その値を送る。
 - `[files]` のファイルを、nvim の作業ディレクトリに作る。`{png = [w, h], dpi = d}` は、その大きさと DPI の PNG である。`dpi` がなければ、`pHYs` を書かない。文字列は、そのままの中身である。`write` の手順の `{delete = true}` は、ファイルを消す。
@@ -749,7 +749,8 @@ images = [{ file = "a.png", row = 1, col = 0, cols = 40, rows = 12 }]
 - テストの道具は、`127.0.0.1` で HTTP のサーバーを動かし、作業ディレクトリの下の `www` を出す。サーバーは、要求が届いたときに、返事の前に、そのパスを覚える。
 - シナリオに `stall = true` を書くと、サーバーは、`serve` の手順まで、どの要求にも返事をしない。返事の前に接続を切られても、エラーにしない。プラグインが止めた `curl` は、接続を切るからである。
 - 手順は、要求への返事が届き、その後 nvim が 200 ms 何も書かなくなったら終わる。返事が 10 秒届かないか、nvim が 10 秒書き続ければ、テストは失敗する。
-- テストの nvim は、手順が終わったら終了させる。
+- テストの nvim は、手順が終わったら `qa!` で終了させる。
+- nvim が終了した後に、作業ディレクトリの中の、`www` の外のファイルを読む。`www` のファイルと同じ中身のファイルがあれば、テストは失敗する。保存した URL の画像が、nvim の終了の後に残っていないことを確かめる。
 
 どのシナリオも、`setup` の後に、`tests/run.py` の `CONSUMER` を読み込む。markdown-style.nvim の代わりの、小さな API の使い手である。手順の `lua` は、グローバルの `consumer` を使う。
 
@@ -838,12 +839,12 @@ images = [{ file = "a.png", row = 1, col = 0, cols = 40, rows = 12 }]
 | `src` | `hold` は、絶対パスを受け取る。相対パスの `a.png` と `./a.png`、`data:` の `src` は error になり、load も要求もしない。`api` は 1 である | R6.1 |
 | `event` | 使い手は、User autocmd `ImagePreviewChanged` で置き直す。`data.src` は `hold` の `src` である。ファイルを書き換えると、返事までは古い `id` のセルが残り、返事の後に知らせてから、古い `id` を unload する。セルの大きさを変えたときと、ファイルを消したときも知らせる。ファイルを消した後、`loaded` は偽である | R2.4, R3.1, R4.3, R6.1 |
 | `error` | API で持った画像を GUI が読めないと、`error` は GUI の `error` を返す。返事の前は nil である。ファイルを PNG に書き換えて `FocusGained` を送ると、返事までは前の理由のままで、返事の後は nil になる | R6.1 |
-| `url` | API で持った HTTP の URL の画像が、キャッシュのディレクトリに保存され、置かれる。404 の URL には置かない。手放してからまた持つと、取れた URL は取り直さず、取れなかった URL はもう一度取る | R5.1 |
+| `url` | API で持った HTTP の URL の画像が、nvim のセッションの一時ディレクトリに保存され、置かれる。404 の URL には置かない。手放してからまた持つと、取れた URL は取り直さず、取れなかった URL はもう一度取る | R5.1 |
 | `recover` | 読めなかった画像のファイルを PNG に書き換え、`FocusGained` を送る。行 0 が空に戻り、画像が置かれる | R2.1, R4.3 |
 | `failed` | API で持った画像のファイルを GUI が読めなかった後に、そのファイルを開く。load し直さず、行 0 に GUI の `error` が書かれる | R2.1 |
 | `curl` | HOME の `.curlrc` が足す URL を、`curl` は取らない。`[1-2]` を含む URL は、広げずに 1 回だけ取り、置く | R5.1 |
 | `queue` | 6 つの URL の画像を、サーバーが返事を止めた状態で持つ。要求は、先に持った 4 つの URL だけである。返事を送ると、残りの 2 つを取り、6 つとも置く。同時の要求は 4 つまでである | R5.1 |
-| `cancel` | `queue` と同じ 6 つの URL を持ち、4 つを取っている間に手放す。動いていた `curl` は止まる。返事を送っても、何も保存されず、一時ファイルも残らない。また持つと、6 つとも取り直して置く。同時の要求は 4 つまでである | R5.1 |
+| `cancel` | `queue` と同じ 6 つの URL を持ち、4 つを取っている間に手放す。動いていた `curl` は止まる。返事を送っても、何も保存されず、nvim のセッションの一時ディレクトリにファイルは残らない。また持つと、6 つとも取り直して置く。同時の要求は 4 つまでである | R5.1 |
 | `colorscheme` | `:colorscheme blue` の後と、`:hi clear` の後の `ColorScheme` でも、画像のセルは印を持つ | R3.4 |
 | `height` | 背の高い画像の窓を `:split` すると、各窓の高さで置かれる。`:only`、'winbar'、'cmdheight' でも置き直される。load は 1 回である | R2.3, R3.2 |
 | `tui` | `attributes = {}` なら、何もしない。画像のファイルは、nvim がそのまま読む。`api` は nil である | R1.2 |
