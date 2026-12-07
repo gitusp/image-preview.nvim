@@ -447,6 +447,11 @@ class Gui:
         self.hold = hold
         self.held = {}  # id -> path
         self.loading = {}  # id -> path
+        # The ids it unloaded: dropped while the last flush showed their cells, parked once a flush
+        # showed none. Cells of a parked id may come back (design.md 自動のテスト).
+        self.parked = set()
+        self.dropped = set()
+        self.on_screen = set()  # the ids of the cells at the last flush
         self.queue = []  # ids whose replies wait for a release
         self.loads = []  # (id, path)
         self.unloads = []
@@ -478,6 +483,8 @@ class Gui:
         if not isinstance(id, int) or not 0 <= id < LIMIT or not isinstance(path, str):
             return
         self.loads.append((id, path))
+        self.parked.discard(id)
+        self.dropped.discard(id)
         if id in self.held or id in self.loading:
             self.reply({"id": id, "error": "the id is in use"})
         elif not os.path.isabs(path):
@@ -509,7 +516,8 @@ class Gui:
         if not isinstance(id, int) or not 0 <= id < LIMIT:
             return
         self.unloads.append(id)
-        self.held.pop(id, None)
+        if self.held.pop(id, None) is not None:
+            (self.dropped if id in self.on_screen else self.parked).add(id)
         self.loading.pop(id, None)
 
     def reply(self, data):
@@ -566,6 +574,9 @@ class Gui:
     def on_flush(self):
         self.flushes += 1
         self.errors.extend(f"step {self.step} flush {self.flushes}: audit {e}" for e in self.audit())
+        self.on_screen = {id for id, _, _ in self.placements()}
+        self.parked |= self.dropped - self.on_screen
+        self.dropped &= self.on_screen
 
     def marked(self, r, c):
         return self.cells[r][c][1] in self.image_hl
@@ -596,8 +607,8 @@ class Gui:
                 if d is None or d[2] >= d[3]:
                     errors.append(f"1: the image cell at {y},{x} holds {text!r}")
                     continue
-                if d[0] not in self.held:
-                    errors.append(f"2: the image cell at {y},{x} shows id {d[0]}, which the GUI does not hold")
+                if d[0] not in self.held and d[0] not in self.parked:
+                    errors.append(f"2: the image cell at {y},{x} shows id {d[0]}, which the GUI neither holds nor unloaded off screen")
                 if x + 1 < self.cols and self.marked(y, x + 1) and (n := decode(self.cells[y][x + 1][0])):
                     if (n[0], n[1], n[3]) == (d[0], d[1], d[3]) and n[2] != d[2] + 1:
                         errors.append(f"4: the image cells at {y},{x} and {y},{x + 1} have c {d[2]} and {n[2]}")
