@@ -1,0 +1,22 @@
+description = "hold は、絶対パスと、http と https の URL を受け取る。相対パスと data: の src は error になり、load も取得もしない"
+requirements = ["R6.1"]
+size = [60, 20]
+
+[files]
+"a.png" = { png = [70, 28] }
+
+[[step]]
+lua = """
+held = {}
+for _, src in ipairs({ "a.png", "./a.png", "data:image/png;base64,iVBORw0KGgo=", "{dir}/a.png" }) do
+	held[#held + 1] = pcall(consumer.hold, src)
+end
+"""
+
+[[probe]]
+step = 1
+images = [{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 }]
+loads = 1
+requests = []
+lua = "return { require('image_preview').api, held }"
+equals = [1, [false, false, false, true]]

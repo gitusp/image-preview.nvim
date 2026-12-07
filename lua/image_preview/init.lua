@@ -4,6 +4,12 @@ local M = {}
 
 local started = false
 
+-- The version of the API below: 1 once setup found a GUI that follows the contract, else nil. It
+-- also tells that this plugin places no markdown image: markdown-style.nvim places them, and only
+-- when this is 1 (design.md API).
+---@type integer?
+M.api = nil
+
 ---@param opts table? No options yet.
 function M.setup(opts)
 	vim.validate("opts", opts, "table", true)
@@ -16,6 +22,7 @@ function M.setup(opts)
 		return
 	end
 	require("image_preview.layout").start()
+	M.api = 1
 end
 
 -- The API for plugins that place images in their own virt_lines (design.md API). Call it only when

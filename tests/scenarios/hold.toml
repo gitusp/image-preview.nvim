@@ -1,56 +1,53 @@
-description = "返事の前はセルがない。読み込み中にバッファを消すと、返事を待たずに unload される"
-requirements = ["R2.4", "R4.2"]
+description = "API で持った画像は、返事の前はセルがない。読み込み中に手放すと、返事を待たずに unload される。loaded は、読み込み中と返事の後は真で、手放した後は偽である。lines は、返事の前と、幅がないときは nil である"
+requirements = ["R2.4", "R4.2", "R6.1"]
 size = [60, 20]
-open = "doc.md"
 hold = true
 
 [files]
 "a.png" = { png = [70, 28] }
 "b.png" = { png = [35, 14] }
-"doc.md" = """
-![a](a.png)
-"""
+
+[[step]]
+lua = "consumer.hold('{dir}/a.png')"
 
 [[step]]
 release = true
 
 [[step]]
-input = "o![b](b.png)<Esc>"
+lua = "consumer.hold('{dir}/b.png')"
 
 [[step]]
-command = "enew"
-
-[[step]]
-command = "bwipeout! doc.md"
+lua = "released = consumer.release()"
 
 [[step]]
 release = true
-
-[[probe]]
-step = 0
-marked = 0
-loads = 1
-held = []
 
 [[probe]]
 step = 1
-images = [{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 }]
+marked = 0
+loads = 1
+held = []
+lua = "local ip = require('image_preview') return { ip.loaded(consumer.imgs[1]), ip.lines(consumer.imgs[1], 60, 17) == nil }"
+equals = [true, true]
 
 [[probe]]
 step = 2
 images = [{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 }]
-loads = 2
+lua = "local ip = require('image_preview') return { ip.loaded(consumer.imgs[1]), ip.lines(consumer.imgs[1], 0, 17) == nil, #ip.lines(consumer.imgs[1], 60, 17) }"
+equals = [true, true, 2]
 
-# 隠れたバッファも、画像を持つ。
 [[probe]]
 step = 3
-held = ["a.png"]
-unloads = []
+images = [{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 }]
+loads = 2
 
 [[probe]]
 step = 4
 held = []
 unloads = [0, 1]
+marked = 0
+lua = "return vim.tbl_map(require('image_preview').loaded, released)"
+equals = [false, false]
 
 [[probe]]
 step = 5

@@ -20,7 +20,7 @@ local M = {}
 ---@field shown image_preview.Shown? What the cells use.
 ---@field pending integer? The id of a load that the GUI has not answered.
 ---@field error string? The GUI's error for the last load, nil when the GUI read the file.
----@field fetch "deferred"|"running"|"failed"|nil Where the URL's fetch is, before the image is saved.
+---@field fetch "running"|"failed"|nil Where the URL's fetch is, before the image is saved.
 ---@field holders table<integer, true> The buffers that hold the image.
 
 ---@type table<string, image_preview.Image>
@@ -131,8 +131,7 @@ local function fetch(img)
 	end)
 end
 
--- The image of a key, held by buf. A new image starts to load, or to fetch. In insert mode, a URL
--- waits for M.fetch_deferred: each char of a URL being typed would fetch another URL.
+-- The image of a key, held by buf. A new image starts to load, or to fetch.
 ---@param key string
 ---@param url boolean
 ---@param buf integer
@@ -145,22 +144,10 @@ function M.hold(key, url, buf)
 	end
 	img.holders[buf] = true
 	if img.url and not img.path and not img.fetch then
-		if api.nvim_get_mode().mode:find("^[iR]") then
-			img.fetch = "deferred"
-		else
-			fetch(img)
-		end
+		fetch(img)
 	end
 	M.check(img)
 	return img
-end
-
-function M.fetch_deferred()
-	for _, img in ipairs(current()) do
-		if images[img.key] == img and img.fetch == "deferred" then
-			fetch(img)
-		end
-	end
 end
 
 -- C and R of the widest placement of the image within `width` × `height` cells: at most its natural

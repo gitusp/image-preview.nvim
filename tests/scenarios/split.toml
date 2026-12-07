@@ -1,13 +1,10 @@
-description = "同じ markdown を、幅の違う 2 つの窓に出す。各窓に、その窓の幅で置かれ、load は 1 回である"
+description = "同じ画像のファイルを、幅の違う 2 つの窓に出す。各窓に、その窓の幅で置かれ、load は 1 回である"
 requirements = ["R2.3", "R4.1"]
 size = [60, 20]
-open = "doc.md"
+open = "w.png"
 
 [files]
 "w.png" = { png = [1000, 200] }
-"doc.md" = """
-![w](w.png)
-"""
 
 [[step]]
 command = "vsplit"
