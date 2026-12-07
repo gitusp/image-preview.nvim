@@ -30,16 +30,7 @@ local images = {}
 local by_id = {}
 local next_id = 0
 
--- Called after an image's shown or error changed, or the cell size did. The cells that used the
--- old shown must be gone when it returns.
----@type fun(img: image_preview.Image)
-M.on_change = function() end
-
--- Tells that the image's cells changed: the hook first, then the users of the API, by User
--- ImagePreviewChanged. Each places its cells of the image again before it returns, so that no flush
--- shows the old id after its unload (design.md API).
 local function changed(img)
-	M.on_change(img)
 	api.nvim_exec_autocmds("User", { pattern = "ImagePreviewChanged", data = { src = img.key }, modeline = false })
 end
 

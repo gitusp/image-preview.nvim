@@ -1,16 +1,18 @@
 -- Places the image of each image file's buffer in the windows that show it, and keeps it in step
--- with the windows, the cell size, and the GUI's replies (design.md 画像のファイルを開く, 置き場所,
--- 置き直す時機).
+-- with the windows and with User ImagePreviewChanged. It uses only the public API, as another plugin
+-- would (design.md 画像のファイルを開く, 置き場所, 置き直す時機).
 local api = vim.api
-local contract = require("image_preview.contract")
-local images = require("image_preview.images")
+local ip = require("image_preview")
 
 local M = {}
 
 local group = api.nvim_create_augroup("image_preview.layout", { clear = true })
 
--- The image of each image file's buffer, placed under its one row.
----@type table<integer, image_preview.Image>
+---@class image_preview.File
+---@field src string
+---@field img image_preview.Image
+
+---@type table<integer, image_preview.File>
 local buffers = {}
 
 ---@class image_preview.View The mark of one window, in a namespace scoped to the window.
@@ -19,7 +21,7 @@ local buffers = {}
 ---@field width integer? The text width it was laid out with, nil before.
 ---@field height integer? The text height it was laid out with, nil before.
 ---@field mark integer? The extmark.
----@field sig string? The id, C and R that the mark shows.
+---@field lines table[]?
 
 ---@type table<integer, image_preview.View>
 local views = {}
@@ -37,24 +39,18 @@ end
 -- Places the image of the view's buffer, unless it is placed so already.
 ---@param v image_preview.View
 local function put(v)
-	local img = buffers[v.buf]
+	local f = buffers[v.buf]
 	-- One text row stays: nvim keeps one in the window (design.md D5).
-	local cols, rows = nil, nil
-	if img then
-		cols, rows = images.fit(img, v.width or 0, (v.height or 0) - 1)
-	end
-	local sig = cols and ("%d:%d:%d"):format(img.shown.id, cols, rows) or nil
-	if sig == v.sig then
+	local lines = f and ip.lines(f.img, v.width or 0, (v.height or 0) - 1) or nil
+	if vim.deep_equal(lines, v.lines) then
 		return
 	end
-	v.sig = sig
-	if not sig then
+	v.lines = lines
+	if not lines then
 		api.nvim_buf_del_extmark(v.buf, v.ns, v.mark)
 		v.mark = nil
 		return
 	end
-	local lines = {}
-	contract.lines(img.shown.id, cols, rows, lines)
 	v.mark = api.nvim_buf_set_extmark(v.buf, v.ns, 0, 0, { id = v.mark, virt_lines = lines })
 end
 
@@ -63,7 +59,7 @@ local function clear_view(v)
 	if api.nvim_buf_is_valid(v.buf) then
 		api.nvim_buf_clear_namespace(v.buf, v.ns, 0, -1)
 	end
-	v.mark, v.sig, v.width, v.height = nil, nil, nil, nil
+	v.mark, v.lines, v.width, v.height = nil, nil, nil, nil
 end
 
 -- Brings the view of a window in step with the buffer it shows and its text size.
@@ -101,8 +97,8 @@ end
 
 -- Stops placing the image in buf: its marks go, and then it lets go of the image.
 local function detach(buf)
-	local img = buffers[buf]
-	if not img then
+	local f = buffers[buf]
+	if not f then
 		return
 	end
 	buffers[buf] = nil
@@ -111,13 +107,14 @@ local function detach(buf)
 			clear_view(v)
 		end
 	end
-	images.release(img, buf)
+	ip.release(f.img, buf)
 end
 
 -- Sets the one row of an image file's buffer: why the GUI could not read the file, or nothing.
 ---@param img image_preview.Image
 local function set_row(buf, img)
-	local text = img.error and img.error:gsub("\n", " ") or ""
+	local err = ip.error(img)
+	local text = err and err:gsub("\n", " ") or ""
 	local old = api.nvim_buf_get_lines(buf, 0, -1, false)
 	if #old == 1 and old[1] == text then
 		return
@@ -138,31 +135,19 @@ local function open_file(buf)
 	bo.buftype = "nowrite"
 	bo.swapfile = false
 	bo.undolevels = -1
-	local img = images.hold(vim.fs.normalize(api.nvim_buf_get_name(buf), { expand_env = false }), false, buf)
-	buffers[buf] = img
+	local src = vim.fs.normalize(api.nvim_buf_get_name(buf), { expand_env = false })
+	local img = ip.hold(src, buf)
+	buffers[buf] = { src = src, img = img }
 	set_row(buf, img)
 	bo.modifiable = false
 	sync_all(vim.fn.win_findbuf(buf))
 end
 
--- Places again the image of the image files' buffers whose image's cells changed: its shown, its
--- error, or the cell size.
----@param img image_preview.Image
-images.on_change = function(img)
-	for buf in pairs(img.holders) do
-		if buffers[buf] == img then
-			for _, v in pairs(views) do
-				if v.buf == buf then
-					put(v)
-				end
-			end
-			set_row(buf, img)
-		end
-	end
-end
-
 local WIDTH_OPTIONS = { "number", "relativenumber", "numberwidth", "signcolumn", "foldcolumn", "statuscolumn" }
-local IMAGE_FILES = { "*.png", "*.jpg", "*.jpeg", "*.gif", "*.heic", "*.heif", "*.webp", "*.tif", "*.tiff", "*.avif" }
+-- Only names that are absolute paths, which hold takes: zip.vim reads a zipfile:// name.
+local IMAGE_FILES = {
+	"/*.png", "/*.jpg", "/*.jpeg", "/*.gif", "/*.heic", "/*.heif", "/*.webp", "/*.tif", "/*.tiff", "/*.avif",
+}
 
 function M.start()
 	local function autocmd(event, opts)
@@ -173,6 +158,21 @@ function M.start()
 		pattern = IMAGE_FILES,
 		callback = function(args)
 			open_file(args.buf)
+		end,
+	})
+	autocmd("User", {
+		pattern = "ImagePreviewChanged",
+		callback = function(args)
+			for buf, f in pairs(buffers) do
+				if f.src == args.data.src then
+					for _, v in pairs(views) do
+						if v.buf == buf then
+							put(v)
+						end
+					end
+					set_row(buf, f.img)
+				end
+			end
 		end,
 	})
 	autocmd({ "BufWinEnter", "WinNew" }, {
