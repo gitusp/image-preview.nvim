@@ -299,14 +299,18 @@ local function attach(buf)
 	sync_all(vim.fn.win_findbuf(buf))
 end
 
--- Sets the one row of an image file's buffer.
-local function set_row(buf, text)
-	if api.nvim_buf_get_lines(buf, 0, -1, false)[1] == text and api.nvim_buf_line_count(buf) == 1 then
+-- Sets the one row of an image file's buffer: why the GUI could not read the file, or nothing.
+---@param img image_preview.Image
+local function set_row(buf, img)
+	local text = img.error and img.error:gsub("\n", " ") or ""
+	local old = api.nvim_buf_get_lines(buf, 0, -1, false)
+	if #old == 1 and old[1] == text then
 		return
 	end
 	local bo = vim.bo[buf]
 	bo.modifiable = true
-	api.nvim_buf_set_lines(buf, 0, -1, false, { text })
+	-- nvim_buf_set_lines would delete the row's marks, the anchor among them.
+	api.nvim_buf_set_text(buf, 0, 0, #old - 1, #old[#old], { text })
 	bo.modifiable = false
 	bo.modified = false
 end
@@ -319,21 +323,20 @@ local function open_file(buf)
 	bo.buftype = "nowrite"
 	bo.swapfile = false
 	bo.undolevels = -1
-	set_row(buf, "")
-	bo.modifiable = false
 	---@type image_preview.Buffer
 	local b = { file = true, rows = {}, held = {} }
 	buffers[buf] = b
 	local img = images.hold(vim.fs.normalize(api.nvim_buf_get_name(buf), { expand_env = false }), false, buf)
 	b.held[img] = true
+	set_row(buf, img)
+	bo.modifiable = false
 	b.rows[api.nvim_buf_set_extmark(buf, anchors, 0, 0, MARK)] = { img }
 	sync_all(vim.fn.win_findbuf(buf))
 end
 
--- Places again the rows that show an image whose shown changed, in every view.
+-- Places again the rows that show an image whose shown or error changed, in every view.
 ---@param img image_preview.Image
----@param err string?
-images.on_change = function(img, err)
+images.on_change = function(img)
 	for buf in pairs(img.holders) do
 		local b = buffers[buf]
 		if b then
@@ -350,8 +353,7 @@ images.on_change = function(img, err)
 				end
 			end
 			if b.file then
-				-- The row says why there is no image, until a load succeeds.
-				set_row(buf, err and err:gsub("\n", " ") or "")
+				set_row(buf, img)
 			end
 		end
 	end
@@ -414,6 +416,15 @@ function M.start()
 	autocmd("WinNew", {
 		callback = function()
 			sync(api.nvim_get_current_win())
+		end,
+	})
+	autocmd("BufFilePost", {
+		callback = function(args)
+			local b = buffers[args.buf]
+			if b and not b.file then
+				b.dirty = { 0, api.nvim_buf_line_count(args.buf) }
+				refresh(args.buf)
+			end
 		end,
 	})
 	autocmd("BufUnload", {

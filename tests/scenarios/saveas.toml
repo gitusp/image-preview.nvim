@@ -1,0 +1,22 @@
+description = "markdown を別のディレクトリに :saveas すると、相対パスの画像を、新しいディレクトリから読む"
+requirements = ["R2.2"]
+size = [60, 20]
+open = "a/doc.md"
+
+[files]
+"a/i.png" = { png = [70, 28] }
+"b/i.png" = { png = [35, 14] }
+"a/doc.md" = """
+![i](i.png)
+"""
+
+[[step]]
+command = "saveas b/doc.md"
+
+[[probe]]
+step = 0
+images = [{ file = "a/i.png", row = 1, col = 0, cols = 10, rows = 2 }]
+
+[[probe]]
+step = 1
+images = [{ file = "b/i.png", row = 1, col = 0, cols = 5, rows = 1 }]

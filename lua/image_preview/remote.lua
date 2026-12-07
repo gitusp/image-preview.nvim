@@ -32,6 +32,8 @@ function M.fetch(url, done)
 	local part = ("%s.%d.%d.part"):format(path, vim.fn.getpid(), count)
 	local ok = pcall(vim.system, {
 		"curl",
+		"--disable",
+		"--globoff",
 		"--silent",
 		"--show-error",
 		"--fail",
