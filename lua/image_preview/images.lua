@@ -69,7 +69,6 @@ local function load(img, st)
 		img.pending = nil
 	end
 	if st then
-		-- Without an id, the stamp stays old, so that the next check loads again.
 		local id = take_id(img)
 		if id then
 			img.stamp = st
