@@ -47,7 +47,9 @@ require("image_preview").setup()
 - `hold(src, buf)` で、絶対パスか URL の画像をバッファに持たせる。
 - `lines(img, width, height)` の行を、自分の extmark の `virt_lines` に置く。
 - User autocmd `ImagePreviewChanged` で、`data.src` の画像を置き直す。
+- `error(img)` で、GUI が画像を読めなかった理由を読む。
 - セルを消してから、`release(img, buf)` で手放す。
+- 関数を足しても、`api` は 1 のままである。`error` のように後から足した関数は、あるかを確かめてから呼ぶ。
 
 形と規則は、[design.md の API](docs/design.md#api) にある。
 
