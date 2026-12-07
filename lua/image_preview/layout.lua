@@ -21,7 +21,6 @@ local buffers = {}
 ---@field width integer? The text width it was laid out with, nil before.
 ---@field height integer? The text height it was laid out with, nil before.
 ---@field mark integer? The extmark.
----@field lines table[]?
 
 ---@type table<integer, image_preview.View>
 local views = {}
@@ -36,22 +35,18 @@ local function text_size(win)
 	return info.width - info.textoff, info.height
 end
 
--- Places the image of the view's buffer, unless it is placed so already.
+-- Places the image of the view's buffer, or takes it away while the API has no lines for it.
 ---@param v image_preview.View
 local function put(v)
 	local f = buffers[v.buf]
 	-- One text row stays: nvim keeps one in the window (design.md D5).
-	local lines = f and ip.lines(f.img, v.width or 0, (v.height or 0) - 1) or nil
-	if vim.deep_equal(lines, v.lines) then
-		return
-	end
-	v.lines = lines
-	if not lines then
+	local lines = f and ip.lines(f.img, v.width or 0, (v.height or 0) - 1)
+	if lines then
+		v.mark = api.nvim_buf_set_extmark(v.buf, v.ns, 0, 0, { id = v.mark, virt_lines = lines })
+	elseif v.mark then
 		api.nvim_buf_del_extmark(v.buf, v.ns, v.mark)
 		v.mark = nil
-		return
 	end
-	v.mark = api.nvim_buf_set_extmark(v.buf, v.ns, 0, 0, { id = v.mark, virt_lines = lines })
 end
 
 ---@param v image_preview.View
@@ -59,7 +54,7 @@ local function clear_view(v)
 	if api.nvim_buf_is_valid(v.buf) then
 		api.nvim_buf_clear_namespace(v.buf, v.ns, 0, -1)
 	end
-	v.mark, v.lines, v.width, v.height = nil, nil, nil, nil
+	v.mark, v.width, v.height = nil, nil, nil
 end
 
 -- Brings the view of a window in step with the buffer it shows and its text size.
