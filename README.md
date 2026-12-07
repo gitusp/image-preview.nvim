@@ -48,8 +48,9 @@ require("image_preview").setup()
 - `lines(img, width, height)` の行を、自分の extmark の `virt_lines` に置く。
 - User autocmd `ImagePreviewChanged` で、`data.src` の画像を置き直す。
 - `error(img)` で、GUI が画像を読めなかった理由を読む。
+- `cell_size()` で、GUI のセルの幅と高さのポイント数を読む。画素の大きさを列と行に直すのに使う。
 - セルを消してから、`release(img, buf)` で手放す。
-- 関数を足しても、`api` は 1 のままである。`error` のように後から足した関数は、あるかを確かめてから呼ぶ。
+- 関数を足しても、`api` は 1 のままである。`error` と `cell_size` のように後から足した関数は、あるかを確かめてから呼ぶ。
 
 形と規則は、[design.md の API](docs/design.md#api) にある。
 

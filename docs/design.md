@@ -108,6 +108,7 @@ if ip.api == 1 then
 	local lines = ip.lines(img, width, height)
 	local keep = ip.loaded(img)
 	local why = ip.error and ip.error(img)
+	local cell_width, cell_height = ip.cell_size and ip.cell_size()
 	ip.release(img, buf)
 end
 ```
@@ -120,12 +121,13 @@ end
 | `loaded(img)` | GUI が画像を持つか、読み込み中なら真である |
 | `lines(img, width, height)` | `width` 列、`height` 行の枠に収まる、最も広い置き場所の `virt_lines` である。`#lines` は R である。GUI が画像を持たないときと、`width` が 1 より小さいときは nil である |
 | `error(img)` | GUI が、最後の load の返事で、画像を読めなかった理由である。返事の `error` の文字列で、改行もそのまま返す。最初の返事の前と、読めた返事の後は nil である。`api` が 1 になった後に足した関数である |
+| `cell_size()` | GUI のセルの幅と高さのポイント数である。GUI が最後に知らせた値を返す。`api` が 1 になった後に足した関数である |
 | User autocmd `ImagePreviewChanged` | 画像のセルが変わったときに起きる。`data.src` は、`hold` に渡した `src` である |
 
 `api` は、次のように読む。
 
 - 使い手は、`api` が 1 のときだけ、ほかの関数を呼ぶ。
-- 関数を足しても、`api` は 1 のままである。後から足した関数は、使い手が、あるかを確かめてから呼ぶ。今は、`error` がこれに当たる ([D9](#d9-api-に関数を足してもapi-は-1-のままにする))。
+- 関数を足しても、`api` は 1 のままである。後から足した関数は、使い手が、あるかを確かめてから呼ぶ。今は、`error` と `cell_size` がこれに当たる ([D9](#d9-api-に関数を足してもapi-は-1-のままにする))。
 - `api` を変えるのは、今ある関数の意味が変わるときだけである。
 - `api` のない古い版でも、`api` は nil と読める。古い版は、markdown の画像を自分で置く。markdown-style.nvim は、`api` が 1 のときだけ画像を置く。そのため、2 つのプラグインのどの版を組み合わせても、markdown の画像を置くのは、多くても片方である。
 - 出す順は、markdown-style.nvim の [#72](https://github.com/gitusp/markdown-style.nvim/issues/72) が先で、このリポジトリの [#6](https://github.com/gitusp/image-preview.nvim/issues/6) が後である。新しいこのプラグインと古い markdown-style.nvim の組では、markdown の画像が見えなくなる。使う人は、両方を更新する。
@@ -163,7 +165,7 @@ insert モードの間に打った URL を取らない規則は、使い手に�
 `ImagePreviewChanged` は、次のときに起きる ([D7](#d7-セルが変わったことはuser-autocmd-で古い-id-の-unload-の前に知らせる))。
 
 - プラグインが待つ返事が届いた。GUI が読めたときも、読めなかったときも起きる。
-- GUI のセルの大きさが変わった。GUI が持つ画像ごとに起きる。
+- GUI のセルの大きさが変わった。GUI が持つ画像ごとに起きる。`cell_size` は、そのときにはもう新しい大きさを返す。
 - 画像のファイルがなくなり、セルが消える。
 
 次のように扱う。
@@ -327,7 +329,7 @@ curl --disable --globoff --silent --show-error --fail --location --max-redirs 5
 | R4.3 | ファイルが変わったら、新しい `id` で load される。返事までは古い画像が残り、返事の後に置き直され、その後で古い `id` が unload される。 | G |
 | R5.1 | URL の画像は、`curl` でキャッシュのディレクトリに保存され、そのパスが load される。取れなければ、置かれない。1 つの nvim の中では、取れた URL を取り直さない。同時に動く `curl` は 4 つまでである。画像を持つバッファがなくなれば、その URL の取得は止まり、何も保存されない。 | G |
 | R5.2 | どの画像も、GUI の読める形式なら、neovim-gui の上で描かれる。 | M |
-| R6.1 | `setup` が約束を確かめられたら、`api` は 1 である。`hold` は、絶対パスか、`http` か `https` の URL の画像を返し、ほかの `src` では error を投げる。`lines` は、返事の後に、枠に収まる置き場所の `virt_lines` を返し、GUI が画像を持たないときと、枠の幅が 1 より小さいときは nil を返す。`loaded` は、GUI が画像を持つか読み込み中のときに真である。`error` は、GUI が最後の返事で読めなかった理由を返し、最初の返事の前と、読めた返事の後は nil を返す。画像のセルが変わると、古い `id` の unload の前に、`data.src` が `hold` の `src` の User autocmd `ImagePreviewChanged` が起きる。 | G |
+| R6.1 | `setup` が約束を確かめられたら、`api` は 1 である。`hold` は、絶対パスか、`http` か `https` の URL の画像を返し、ほかの `src` では error を投げる。`lines` は、返事の後に、枠に収まる置き場所の `virt_lines` を返し、GUI が画像を持たないときと、枠の幅が 1 より小さいときは nil を返す。`loaded` は、GUI が画像を持つか読み込み中のときに真である。`error` は、GUI が最後の返事で読めなかった理由を返し、最初の返事の前と、読めた返事の後は nil を返す。`cell_size` は、GUI が最後に知らせたセルの幅と高さのポイント数を返す。画像のセルが変わると、古い `id` の unload の前に、`data.src` が `hold` の `src` の User autocmd `ImagePreviewChanged` が起きる。 | G |
 
 R2.2 と R3.3 は、markdown の画像の要件だった。markdown-style.nvim に移した ([D1](#d1-markdown-の画像はmarkdown-stylenvim-が見つけて置く))。
 
@@ -614,6 +616,27 @@ issue #8 の案は、関数 `error(img)` と、`lines` の 2 つ目の戻り値�
 - `:vertical resize` 1 回で置き直すセルは、2 つの窓で 3024 個である。`lines` の差は、セル 1 つで 0.028 µs なので、1 回で約 80 µs、CPU 時間の 3% ほどと見積もる。CPU 時間の揺れより小さい。
 - GUI に送る byte と `flush` の数は、どの操作でも、どの回でも、前の版と同じだった。load と unload の数も同じだった。
 
+### D13 セルの大きさは、cell_size() で使い手に渡す
+
+[issue #10](https://github.com/gitusp/image-preview.nvim/issues/10) で、API に `cell_size` を足した。markdown-style.nvim の [#52](https://github.com/gitusp/markdown-style.nvim/issues/52) は、`<img>` の `width` と `height` で画像の大きさを決める。この値は CSS の画素である。`lines` の枠は、列と行である。画素を列と行に直すには、セルの大きさが要る。セルの大きさを知るのは、このプラグインだけである。
+
+2 つの形を比べた。
+
+- 案 A は、セルの幅と高さのポイント数を返す `cell_size()` である。画素を列と行に直す式は、使い手が持つ。
+- 案 B は、画素の枠を受け取る関数である。画素の値は、このプラグインが列と行に直す。
+
+案 A を選んだ。
+
+- `width` は、`%` の値も取る。窓の幅からの割合である。案 B では、画素の値はこのプラグインが直し、`%` の値は使い手が直す。1 つの属性の単位の扱いが、2 つのプラグインに分かれる。
+- HTML の値を読むのは、使い手である。その値を列と行に直す式も、同じ使い手が持つ。
+- `lines` は、今のまま、列と行の枠を受け取る。D5 の fit は、1 か所のままである。
+
+次のように扱う。
+
+- 返すのは、GUI がチャンネルの属性で最後に知らせた値である。ほかのチャンネルの `ChanInfo` と、読めない値では変わらない。
+- セルの大きさが変わると、GUI が持つ画像ごとに `ImagePreviewChanged` が起きる。`cell_size` は、そのときにはもう新しい大きさを返す。使い手は、その中で読み直す。
+- `api` は 1 のままである ([D9](#d9-api-に関数を足してもapi-は-1-のままにする))。使い手は、`cell_size` があるかを確かめてから呼ぶ。markdown-style.nvim は、`cell_size` のない版と組むと、画素の `width` と `height` を使わない。どちらのプラグインを先に更新しても動く。
+
 ## テスト
 
 ### 自動のテスト
@@ -715,7 +738,7 @@ images = [{ file = "a.png", row = 1, col = 0, cols = 40, rows = 12 }]
 | `zip` | zip.vim で開いた zip の中の PNG は、名前が `/` で始まらないので、画像のファイルのバッファにしない。zip.vim が読み、load はしない | R2.1 |
 | `wide` | 窓より広い画像は、窓の文字の幅で置かれる。'number' を入れ、窓の幅を変えると、C と R が変わる | R2.3, R3.2 |
 | `signcolumn` | 'signcolumn' が `auto` の窓で、sign を置くと、同じ `flush` から C が減る | R3.2 |
-| `cellsize` | `client_info` でセルの大きさを変えると、置き直される。ほかのチャンネルの `ChanInfo` と、読めない値では置き直さない | R3.1 |
+| `cellsize` | `client_info` でセルの大きさを変えると、置き直される。`cell_size` は、`ImagePreviewChanged` の中でも後でも、新しい大きさを返す。ほかのチャンネルの `ChanInfo` と、読めない値では、置き直さず、`cell_size` も変わらない | R3.1, R6.1 |
 | `split` | 同じ画像のファイルを、幅の違う 2 つの窓に出す。各窓に、その窓の幅の C で置かれる。load は 1 回である。窓を閉じると、残った窓の幅で置き直される | R2.3, R4.1 |
 | `hold` | API で持った画像は、返事の前はセルがなく、`loaded` は真、`lines` は nil である。返事の後に置かれる。幅 0 の `lines` は nil である。読み込み中の画像を手放すと、返事を待たずに unload され、`loaded` は偽になる | R2.4, R4.2, R6.1 |
 | `change` | ファイルを書き換えて `FocusGained` を送る。返事までは古い `id` のセルが残り、返事の後で新しい `id` で置き直され、古い `id` が unload される。ファイルを消すと、セルが消えて unload される | R4.3 |
