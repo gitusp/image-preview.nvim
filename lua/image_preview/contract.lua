@@ -4,7 +4,7 @@ local api = vim.api
 
 local M = {}
 
-M.GROUP = "NeovimGuiImage"
+local GROUP = "NeovimGuiImage"
 
 -- The numbers a cell's string holds are below this: two digits of base 112.
 M.LIMIT = 112 * 112
@@ -30,8 +30,7 @@ end
 ---@return boolean
 function M.find()
 	for _, ui in ipairs(api.nvim_list_uis()) do
-		local client = api.nvim_get_chan_info(ui.chan).client
-		local w, h = cell_size(client and client.attributes)
+		local w, h = cell_size(api.nvim_get_chan_info(ui.chan).client.attributes)
 		if w then
 			M.chan, M.cell_width, M.cell_height = ui.chan, w, h
 			return true
@@ -54,7 +53,7 @@ end
 
 function M.define()
 	-- A marker needs an attribute of its own to reach the GUI, and must not be a link.
-	api.nvim_set_hl(0, M.GROUP, { bold = true })
+	api.nvim_set_hl(0, GROUP, { bold = true })
 end
 
 -- R for an image of a natural size placed `cols` wide: the contract's formula, in its order
@@ -89,7 +88,7 @@ function M.lines(id, cols, rows)
 	local out = {}
 	for r = 0, rows - 1 do
 		local prefix = head .. digits(r)
-		out[r + 1] = { { prefix .. table.concat(tails, prefix), M.GROUP } }
+		out[r + 1] = { { prefix .. table.concat(tails, prefix), GROUP } }
 	end
 	return out
 end
