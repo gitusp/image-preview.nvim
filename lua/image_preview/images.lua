@@ -87,7 +87,7 @@ end
 
 -- Loads the image again if its file changed since the last load.
 ---@param img image_preview.Image
-function M.check(img)
+local function check(img)
 	if img.path then
 		local st = stamp(img.path)
 		if st ~= img.stamp then
@@ -102,10 +102,10 @@ local function current()
 	return vim.tbl_values(images)
 end
 
-function M.check_all()
+local function check_all()
 	for _, img in ipairs(current()) do
 		if images[img.key] == img then
-			M.check(img)
+			check(img)
 		end
 	end
 end
@@ -115,7 +115,7 @@ local function fetch(img)
 	remote.fetch(img.key, function(path)
 		if path then
 			img.fetch, img.path = nil, path
-			M.check(img)
+			check(img)
 		else
 			img.fetch = "failed"
 		end
@@ -137,7 +137,7 @@ function M.hold(key, url, buf)
 	if img.url and not img.path and not img.fetch then
 		fetch(img)
 	end
-	M.check(img)
+	check(img)
 	return img
 end
 
@@ -156,7 +156,7 @@ function M.fit(img, width, height)
 end
 
 -- The cell size changed: the cells of every image the GUI holds change.
-function M.resized()
+local function resized()
 	for _, img in ipairs(current()) do
 		if images[img.key] == img and img.shown then
 			changed(img)
@@ -194,7 +194,7 @@ end
 
 -- The GUI's reply to a load: the data of a User NeovimGuiImage autocmd. A reply to an id that the
 -- plugin does not wait for is old, and ignored.
-function M.reply(data)
+local function reply(data)
 	local id = type(data) == "table" and data.id or nil
 	local img = type(id) == "number" and by_id[id] or nil
 	if not img or img.pending ~= id then
@@ -221,6 +221,31 @@ function M.reply(data)
 	if old then
 		unload(old.id)
 	end
+end
+
+-- Has the GUI's replies, its cell size, and the focus reach the images, and defines the marker's
+-- group. The API needs them with no image file's buffer too.
+function M.start()
+	local group = api.nvim_create_augroup("image_preview", { clear = true })
+	contract.define()
+	api.nvim_create_autocmd("ColorScheme", { group = group, callback = contract.define })
+	api.nvim_create_autocmd("User", {
+		group = group,
+		pattern = "NeovimGuiImage",
+		callback = function(args)
+			reply(args.data)
+		end,
+	})
+	api.nvim_create_autocmd("ChanInfo", {
+		group = group,
+		callback = function()
+			local info = vim.v.event.info
+			if info and info.id == contract.chan and contract.update(info.client and info.client.attributes) then
+				resized()
+			end
+		end,
+	})
+	api.nvim_create_autocmd("FocusGained", { group = group, callback = check_all })
 end
 
 return M

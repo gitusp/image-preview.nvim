@@ -543,7 +543,7 @@ issue #8 の案は、関数 `error(img)` と、`lines` の 2 つ目の戻り値�
 
 ### D11 画像のファイルのバッファは、公開の API だけで置く
 
-[#7](https://github.com/gitusp/image-preview.nvim/pull/7) の後の `layout.lua` は、API の土台と、画像のファイルのバッファの部分を持っていた。画像のファイルのバッファの部分は、公開の API を通らず、中のモジュールを使っていた。issue #8 で、土台を `setup` に移し、画像のファイルのバッファを API の使い手にした。
+[#7](https://github.com/gitusp/image-preview.nvim/pull/7) の後の `layout.lua` は、API の土台と、画像のファイルのバッファの部分を持っていた。画像のファイルのバッファの部分は、公開の API を通らず、中のモジュールを使っていた。issue #8 で、土台を `images.lua` の `start` に移して `setup` から呼び、画像のファイルのバッファを API の使い手にした。
 
 - API で足りることを、このリポジトリの中で示せる。ほかの使い手は、markdown-style.nvim だけである。
 - 返事とセルの大きさの変更を知らせる道は、`ImagePreviewChanged` の 1 つになった。中の hook の `images.on_change` を消した。

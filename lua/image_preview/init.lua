@@ -18,33 +18,11 @@ function M.setup(opts)
 		return
 	end
 	started = true
-	local api = vim.api
-	local contract = require("image_preview.contract")
 	-- Without either, the plugin does nothing at all (design.md 約束を確かめる).
-	if not api.nvim__ns_set or not contract.find() then
+	if not vim.api.nvim__ns_set or not require("image_preview.contract").find() then
 		return
 	end
-	local images = require("image_preview.images")
-	local group = api.nvim_create_augroup("image_preview", { clear = true })
-	contract.define()
-	api.nvim_create_autocmd("ColorScheme", { group = group, callback = contract.define })
-	api.nvim_create_autocmd("User", {
-		group = group,
-		pattern = "NeovimGuiImage",
-		callback = function(args)
-			images.reply(args.data)
-		end,
-	})
-	api.nvim_create_autocmd("ChanInfo", {
-		group = group,
-		callback = function()
-			local info = vim.v.event.info
-			if info and info.id == contract.chan and contract.update(info.client and info.client.attributes) then
-				images.resized()
-			end
-		end,
-	})
-	api.nvim_create_autocmd("FocusGained", { group = group, callback = images.check_all })
+	require("image_preview.images").start()
 	M.api = 1
 	require("image_preview.layout").start()
 end
