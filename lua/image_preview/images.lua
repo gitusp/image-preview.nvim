@@ -59,6 +59,18 @@ local function unload(id)
 	contract.unload(id)
 end
 
+-- The cells of the image change to `shown`: its users place them again, and then the GUI unloads
+-- the old id (design.md D7).
+---@param shown image_preview.Shown?
+local function show(img, shown)
+	local old = img.shown
+	img.shown = shown
+	changed(img)
+	if old then
+		unload(old.id)
+	end
+end
+
 -- Has the GUI load the image's file as it is now, with a new id. The cells keep the old id until
 -- the reply. Without a file, the cells go, and then the old id.
 local function load(img, st)
@@ -73,11 +85,8 @@ local function load(img, st)
 		return
 	end
 	img.stamp = nil
-	local shown = img.shown
-	if shown then
-		img.shown = nil
-		changed(img)
-		unload(shown.id)
+	if img.shown then
+		show(img, nil)
 	end
 end
 
@@ -175,17 +184,13 @@ local function reply(data)
 		return
 	end
 	img.pending = nil
-	local old = img.shown
+	img.error = data.error
 	if data.error then
 		-- The GUI holds nothing for a load it failed.
 		by_id[id] = nil
-		img.shown, img.error = nil, data.error
+		show(img, nil)
 	else
-		img.shown, img.error = { id = id, width = data.width, height = data.height }, nil
-	end
-	changed(img)
-	if old then
-		unload(old.id)
+		show(img, { id = id, width = data.width, height = data.height })
 	end
 end
 
