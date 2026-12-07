@@ -7,6 +7,17 @@ local saved = {}
 -- Tells apart the temporary files of one nvim.
 local count = 0
 
+---@class image_preview.Fetch
+---@field url string
+---@field done fun(path: string?)
+
+-- The fetches that wait for a slot, oldest first.
+---@type image_preview.Fetch[]
+local queue = {}
+-- The curls alive.
+local running = 0
+local LIMIT = 4
+
 local function dir()
 	return vim.fs.joinpath(vim.fn.stdpath("cache"), "image-preview")
 end
@@ -16,16 +27,11 @@ function M.path(url)
 	return vim.fs.joinpath(dir(), vim.fn.sha256(url))
 end
 
--- Calls done with the file of the URL's image once it is saved, or with nil when it cannot be.
--- done runs on the main loop, maybe before fetch returns.
----@param url string
----@param done fun(path: string?)
-function M.fetch(url, done)
-	local path = M.path(url)
-	if saved[url] and vim.uv.fs_stat(path) then
-		done(path)
-		return
-	end
+local pump
+
+---@param f image_preview.Fetch
+local function start(f)
+	local path = M.path(f.url)
 	vim.fn.mkdir(dir(), "p")
 	count = count + 1
 	-- The GUI must not read a file that curl is still writing.
@@ -53,22 +59,49 @@ function M.fetch(url, done)
 		"--output",
 		part,
 		"--url",
-		url,
+		f.url,
 	}, {}, function(result)
 		vim.schedule(function()
+			-- Before done, which can fetch again.
+			running = running - 1
 			if result.code == 0 and os.rename(part, path) then
-				saved[url] = true
-				done(path)
+				saved[f.url] = true
+				f.done(path)
 			else
 				os.remove(part)
-				done(nil)
+				f.done(nil)
 			end
+			pump()
 		end)
 	end)
-	if not ok then
+	if ok then
+		running = running + 1
+	else
 		-- No curl.
-		done(nil)
+		f.done(nil)
 	end
+end
+
+-- Starts the fetches that wait, in order, while a slot is free.
+function pump()
+	while running < LIMIT and #queue > 0 do
+		start(table.remove(queue, 1))
+	end
+end
+
+-- Calls done with the file of the URL's image once it is saved, or with nil when it cannot be.
+-- done runs on the main loop, maybe before fetch returns. At most LIMIT curls run at once, and the
+-- other URLs wait in the order they came.
+---@param url string
+---@param done fun(path: string?)
+function M.fetch(url, done)
+	local path = M.path(url)
+	if saved[url] and vim.uv.fs_stat(path) then
+		done(path)
+		return
+	end
+	table.insert(queue, { url = url, done = done })
+	pump()
 end
 
 return M
