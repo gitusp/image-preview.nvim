@@ -416,6 +416,16 @@ function M.start()
 			sync(api.nvim_get_current_win())
 		end,
 	})
+	-- :saveas and :file move the directory that relative paths start from.
+	autocmd("BufFilePost", {
+		callback = function(args)
+			local b = buffers[args.buf]
+			if b and not b.file then
+				b.dirty = { 0, api.nvim_buf_line_count(args.buf) }
+				refresh(args.buf)
+			end
+		end,
+	})
 	autocmd("BufUnload", {
 		callback = function(args)
 			detach(args.buf)
