@@ -155,6 +155,20 @@ function M.fetch_deferred()
 	end
 end
 
+-- C and R of the widest placement of the image within `width` × `height` cells: at most its natural
+-- width, and at least 1 column, even when 1 column is taller than `height` (design.md 置き場所).
+-- Nil until the GUI holds the image, and with no width.
+---@return integer?, integer?
+function M.fit(img, width, height)
+	local s = img.shown
+	if not s or width < 1 then
+		return nil
+	end
+	local fit = math.floor(height * contract.cell_height * s.width / (s.height * contract.cell_width))
+	local cols = math.min(math.ceil(s.width / contract.cell_width), width, math.max(1, fit))
+	return cols, contract.rows(s.width, s.height, cols)
+end
+
 -- Whether the GUI holds the image, or loads it.
 function M.in_gui(img)
 	return img.shown ~= nil or img.pending ~= nil

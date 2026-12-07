@@ -57,11 +57,11 @@ end
 local function put(v, anchor, imgs)
 	local shown, sig = {}, {}
 	for _, img in ipairs(imgs or {}) do
-		local s = img.shown
-		if s and v.width and v.width > 0 then
-			local cols, rows = contract.placement(s.width, s.height, v.width, v.height)
-			shown[#shown + 1] = { s.id, cols, rows }
-			sig[#sig + 1] = ("%d:%d:%d"):format(s.id, cols, rows)
+		-- One text row stays: nvim keeps one in the window (design.md D5).
+		local cols, rows = images.fit(img, v.width or 0, (v.height or 0) - 1)
+		if cols then
+			shown[#shown + 1] = { img.shown.id, cols, rows }
+			sig[#sig + 1] = ("%d:%d:%d"):format(img.shown.id, cols, rows)
 		end
 	end
 	sig = table.concat(sig, " ")

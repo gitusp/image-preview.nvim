@@ -66,16 +66,12 @@ function M.define()
 	api.nvim_set_hl(0, M.GROUP, { bold = true })
 end
 
--- C and R for an image of a natural size, in a window of `text_width` columns and `text_height`
--- rows, in the order of the contract's formula (design.md 置き場所). R stays below the window's
--- rows, so that nvim can show all of it, and below what a cell's string can hold.
----@return integer cols, integer rows
-function M.placement(width, height, text_width, text_height)
-	local fit = math.floor((text_height - 1) * M.cell_height * width / (height * M.cell_width))
-	local cols = math.min(math.ceil(width / M.cell_width), text_width, math.max(1, fit))
+-- R for an image of a natural size placed `cols` wide: the contract's formula, in its order
+-- (design.md 置き場所). At most what a cell's string can hold.
+---@return integer
+function M.rows(width, height, cols)
 	local drawn = math.min(cols * M.cell_width, width)
-	local rows = math.ceil(drawn * height / width / M.cell_height)
-	return cols, math.min(rows, M.LIMIT)
+	return math.min(math.ceil(drawn * height / width / M.cell_height), M.LIMIT)
 end
 
 -- The UTF-8 of U+0300 + d, for each digit d of base 112.
