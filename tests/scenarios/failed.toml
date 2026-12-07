@@ -1,0 +1,25 @@
+description = "markdown の中で GUI が読めなかった画像のファイルを、後で開いても、行に GUI の error が出る"
+requirements = ["R2.1"]
+size = [60, 20]
+open = "doc.md"
+
+[files]
+"bad.png" = "not a png\n"
+"doc.md" = """
+![bad](bad.png)
+"""
+
+[[step]]
+command = "edit bad.png"
+
+[[probe]]
+step = 0
+loads = 1
+marked = 0
+
+[[probe]]
+step = 1
+loads = 1
+marked = 0
+row = 0
+screen = "the file is not an image that the fake GUI reads"
