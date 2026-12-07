@@ -71,12 +71,14 @@ neovim-gui で、画像を nvim の窓の中に見たい。neovim-gui の issue 
 `setup` は、次のパターンの `BufReadCmd` を作る ([D2](#d2-画像のファイルは空の行-1-つの下に描く))。
 
 ```
-/*.png,/*.jpg,/*.jpeg,/*.gif,/*.heic,/*.heif,/*.webp,/*.tif,/*.tiff,/*.avif
+*.png,*.jpg,*.jpeg,*.gif,*.heic,*.heif,*.webp,*.tif,*.tiff,*.avif
 ```
 
 - 形式は、neovim-gui の D59 で、ImageIO が読めると確かめたものである。拡張子の大文字と小文字は、'fileignorecase' に従う。macOS の nvim では、既定で区別しない。
-- パターンが `/` で始まるので、名前が絶対パスのバッファだけを扱う。`hold` は、ほかのパスを受け取らないからである ([D11](#d11-画像のファイルのバッファは公開の-api-だけで置く))。
-- zip.vim は、zip の中のファイルを、`zipfile:///x.zip::a.png` のような名前で開く。パターンが `*.png` なら、この名前でも `BufReadCmd` が起きる。`/*.png` なら起きず、zip.vim だけが読む。nvim 0.12.7 で、2026-12-07 に、1 回ずつ確かめた。
+- `BufReadCmd` は、名前が絶対パスのバッファだけを扱う。`<amatch>` の名前が `/` で始まらなければ、何もしない。`hold` は、ほかのパスを受け取らないからである ([D11](#d11-画像のファイルのバッファは公開の-api-だけで置く))。
+- パターンは、`/` で始めない。oil.nvim の preview は、`BufReadCmd` のパターンを `glob2regpat` で正規表現にし、作業ディレクトリからの名前に当てる。作業ディレクトリの下の PNG なら、名前は `a.png` である。合うパターンがなければ、ファイルのバイトを scratch のバッファに読むので、画像は置かれない ([#15](https://github.com/gitusp/image-preview.nvim/issues/15))。`glob2regpat("/*.png")` は `^/.*\.png$` で、`a.png` に合わない。`glob2regpat("*.png")` は `\.png$` で、合う。nvim 0.12.7 と oil.nvim の d3733d9 で、2026-12-07 に、パターンを戻す前と後に、2 回ずつ確かめた。
+- zip.vim は、zip の中のファイルを、`zipfile:///x.zip::a.png` のような名前で開く。この名前でも、`*.png` の `BufReadCmd` は起きる。名前が `/` で始まらないので、`BufReadCmd` は何もせず、zip.vim が読む。nvim 0.12.7 で、2026-12-07 に、`zip` のシナリオで 3 回確かめた。
+- ほかのプラグインの `BufReadCmd` もなければ、名前が `/` で始まらないバッファは、空のままである。nvim も、ファイルを読まない。`foo://x/a.png` を `:edit` で開くと、このプラグインがないときは、nvim が作業ディレクトリの下の `foo:/x/a.png` を読んだ。あるときは、バッファは空だった。nvim 0.12.7 で、2026-12-07 に、1 回ずつ確かめた。
 - 画像のファイルのバッファは、公開の [API](#api) だけで画像を置く。API のほかの使い手と同じく、`hold`、`lines`、`error`、`release` を呼び、`ImagePreviewChanged` で置き直す ([D11](#d11-画像のファイルのバッファは公開の-api-だけで置く))。
 - `BufReadCmd` は、ファイルを読まない。バッファを、空の行 1 つにする。
 - バッファの 'buftype' を `nowrite`、'swapfile' を off、'undolevels' を -1、'modifiable' を off にする。'modified' は off に戻す。
@@ -588,7 +590,8 @@ issue #8 の案は、関数 `error(img)` と、`lines` の 2 つ目の戻り値�
 公開の `hold` に替えると、名前が `/` で始まらないバッファで、error が投げられる。中の `hold` は、そういう名前も受け取っていた。
 
 - zip.vim の `zipfile://` の名前で、`*.png` の `BufReadCmd` が起きることを確かめた ([画像のファイルを開く](#画像のファイルを開く))。前の版では、zip.vim が読んだ中身を空の行で上書きし、'buftype' を `nowrite` にしていた。ファイルがないので、画像は置かれなかった。2026-12-07 に、テストの道具の順で、1 回確かめた。
-- パターンを `/*.png` にした。名前が `/` で始まらないバッファは、このプラグインがないときと同じく、nvim とほかのプラグインが読む。zip の中の PNG は、zip.vim が読んだ中身の文字が見える。
+- `BufReadCmd` は、名前が `/` で始まらなければ、何もしない。zip の中の PNG は、zip.vim が読んだ中身の文字が見える。
+- issue #8 では、パターンを `/*.png` にした。すると、oil.nvim の preview に、画像が出なくなった ([#15](https://github.com/gitusp/image-preview.nvim/issues/15))。oil.nvim は、パターンを `glob2regpat` で作業ディレクトリからの名前に当てるからである ([画像のファイルを開く](#画像のファイルを開く))。パターンを `*.png` に戻し、名前は `BufReadCmd` の中で見る。
 - 中の `hold` を呼んで、前の動きを残すことはしなかった。画像は置かれず、zip.vim の読んだ中身を消すだけだからである。
 
 画像のファイルのバッファのビューは、置いた `id`、C、R を覚えない。前は、これが同じなら extmark を変えず、nvim に描き直させなかった。使い手は `id` を読めないので、この比べをやめ、置き直すたびに `lines` を置く。比べをやめても、前からの 25 個のシナリオで、各手順の後の画面は、前の版と同じだった。2026-12-07 に、2 回確かめた。nvim は、前の画面と比べて変わったセルだけを GUI に送るので、同じ行を置き直しても、GUI には何も届かないと考える。
@@ -817,6 +820,7 @@ images = [{ file = "a.png", row = 1, col = 0, cols = 40, rows = 12 }]
 | `upper` | 大文字の拡張子 `B.PNG` も開く | R2.1 |
 | `missing` | ないファイルと、PNG でないファイルを開く。何も置かれない。読めないファイルでは、行 0 に GUI の `error` が書かれる | R2.1 |
 | `zip` | zip.vim で開いた zip の中の PNG は、名前が `/` で始まらないので、画像のファイルのバッファにしない。zip.vim が読み、load はしない | R2.1 |
+| `oil` | oil.nvim の preview の代わりに、`BufReadCmd` のパターンを `glob2regpat` で `a.png` に当てる。合えば `bufadd` のバッファを、合わなければファイルの中身の scratch のバッファを、縦に分けた窓に出す。その窓に画像が置かれ、load は 1 回である | R2.1 |
 | `wide` | 窓より広い画像は、窓の文字の幅で置かれる。'number' を入れ、窓の幅を変えると、C と R が変わる | R2.3, R3.2 |
 | `signcolumn` | 'signcolumn' が `auto` の窓で、sign を置くと、同じ `flush` から C が減る | R3.2 |
 | `cellsize` | `client_info` でセルの大きさを変えると、置き直される。`cell_size` は、`ImagePreviewChanged` の中でも後でも、新しい大きさを返す。ほかのチャンネルの `ChanInfo` と、読めない値では、置き直さず、`cell_size` も変わらない | R3.1, R6.1 |
@@ -847,7 +851,7 @@ images = [{ file = "a.png", row = 1, col = 0, cols = 40, rows = 12 }]
 | `nocell` | セルの大きさが `"0"` か、ないなら、何もしない。`api` は nil である | R1.2 |
 | `nsset` | `before` で `vim.api.nvim__ns_set` を消すと、何もしない。`api` は nil である | R1.2 |
 
-2026-12-07 に、`python3 tests/run.py` で、33 個のシナリオがすべて通った。nvim 0.12.7 と curl 8.7.1 で、2 回である。
+2026-12-07 に、`python3 tests/run.py` で、34 個のシナリオがすべて通った。nvim 0.12.7 と curl 8.7.1 で、2 回である。
 
 ### 手動で確認すること
 

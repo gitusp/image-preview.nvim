@@ -132,9 +132,9 @@ local function open_file(buf)
 end
 
 local WIDTH_OPTIONS = { "number", "relativenumber", "numberwidth", "signcolumn", "foldcolumn", "statuscolumn" }
--- Only names that are absolute paths, which hold takes: zip.vim reads a zipfile:// name.
+-- No leading /: oil.nvim matches these with glob2regpat against a name relative to the cwd.
 local IMAGE_FILES = {
-	"/*.png", "/*.jpg", "/*.jpeg", "/*.gif", "/*.heic", "/*.heif", "/*.webp", "/*.tif", "/*.tiff", "/*.avif",
+	"*.png", "*.jpg", "*.jpeg", "*.gif", "*.heic", "*.heif", "*.webp", "*.tif", "*.tiff", "*.avif",
 }
 
 function M.start()
@@ -145,7 +145,10 @@ function M.start()
 	autocmd("BufReadCmd", {
 		pattern = IMAGE_FILES,
 		callback = function(args)
-			open_file(args.buf)
+			-- zip.vim reads a zipfile:// name, which *.png also matches.
+			if args.match:sub(1, 1) == "/" then
+				open_file(args.buf)
+			end
 		end,
 	})
 	autocmd("User", {
