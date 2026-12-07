@@ -14,23 +14,14 @@ M.chan = nil
 -- The cell size in points.
 M.cell_width, M.cell_height = 0, 0
 
--- A positive, finite number from an attribute's string, or nil.
----@return number?
-local function positive(value)
-	local n = type(value) == "string" and tonumber(value) or nil
-	if n and n > 0 and n < math.huge then
-		return n
-	end
-end
-
 -- The cell size in a client's attributes, when they follow version 1 of the contract.
 ---@return number?, number?
 local function cell_size(attrs)
-	if type(attrs) ~= "table" or attrs.neovim_gui_image ~= "1" then
+	if not attrs or attrs.neovim_gui_image ~= "1" then
 		return nil
 	end
-	local w, h = positive(attrs.neovim_gui_cell_width), positive(attrs.neovim_gui_cell_height)
-	if w and h then
+	local w, h = tonumber(attrs.neovim_gui_cell_width), tonumber(attrs.neovim_gui_cell_height)
+	if w and h and w > 0 and h > 0 then
 		return w, h
 	end
 end
@@ -39,7 +30,7 @@ end
 ---@return boolean
 function M.find()
 	for _, ui in ipairs(api.nvim_list_uis()) do
-		local client = ui.chan and ui.chan > 0 and api.nvim_get_chan_info(ui.chan).client
+		local client = api.nvim_get_chan_info(ui.chan).client
 		local w, h = cell_size(client and client.attributes)
 		if w then
 			M.chan, M.cell_width, M.cell_height = ui.chan, w, h
@@ -85,24 +76,22 @@ local function digits(v)
 	return DIGITS[math.floor(v / 112)] .. DIGITS[v % 112]
 end
 
--- Appends to `out` the virt_lines of image `id` placed in `cols` × `rows` cells: row r holds the
--- cells (r, 0) to (r, cols - 1), each a blank and the digits of id, r, c and cols.
----@param out table
-function M.lines(id, cols, rows, out)
+-- The virt_lines of image `id` placed in `cols` × `rows` cells: row r holds the cells (r, 0) to
+-- (r, cols - 1), each a blank and the digits of id, r, c and cols.
+---@return table[]
+function M.lines(id, cols, rows)
 	local head = " " .. digits(id)
 	local tails = {}
 	local width = digits(cols)
 	for c = 0, cols - 1 do
 		tails[c + 1] = digits(c) .. width
 	end
+	local out = {}
 	for r = 0, rows - 1 do
-		local cell = head .. digits(r)
-		local cells = {}
-		for c = 1, cols do
-			cells[c] = cell .. tails[c]
-		end
-		out[#out + 1] = { { table.concat(cells), M.GROUP } }
+		local prefix = head .. digits(r)
+		out[r + 1] = { { prefix .. table.concat(tails, prefix), M.GROUP } }
 	end
+	return out
 end
 
 function M.load(id, path)
