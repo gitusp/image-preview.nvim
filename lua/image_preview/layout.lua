@@ -15,73 +15,67 @@ local group = api.nvim_create_augroup("image_preview.layout", { clear = true })
 ---@type table<integer, image_preview.File>
 local buffers = {}
 
----@class image_preview.View The mark of one window, in a namespace scoped to the window.
+---@class image_preview.View The mark of a window that shows an image file's buffer, in a namespace
+---scoped to the window.
 ---@field ns integer
----@field buf integer The buffer that its mark is on.
----@field width integer? The text width it was laid out with, nil before.
----@field height integer? The text height it was laid out with, nil before.
----@field mark integer? The extmark.
+---@field buf integer
+---@field width integer The text width it was placed with.
+---@field height integer The text height it was placed with.
 
 ---@type table<integer, image_preview.View>
 local views = {}
 
--- The columns and rows of a window's text: no number column, no winbar.
----@return integer width, integer height
-local function text_size(win)
-	local info = vim.fn.getwininfo(win)[1]
-	if not info then
-		return 0, 0
-	end
-	return info.width - info.textoff, info.height
-end
+local MARK = 1
 
 -- Places the image of the view's buffer, or takes it away while the API has no lines for it.
 ---@param v image_preview.View
 local function put(v)
-	local f = buffers[v.buf]
 	-- One text row stays: nvim keeps one in the window (design.md D5).
-	local lines = f and ip.lines(f.img, v.width or 0, (v.height or 0) - 1)
+	local lines = ip.lines(buffers[v.buf].img, v.width, v.height - 1)
 	if lines then
-		v.mark = api.nvim_buf_set_extmark(v.buf, v.ns, 0, 0, { id = v.mark, virt_lines = lines })
-	elseif v.mark then
-		api.nvim_buf_del_extmark(v.buf, v.ns, v.mark)
-		v.mark = nil
+		api.nvim_buf_set_extmark(v.buf, v.ns, 0, 0, { id = MARK, virt_lines = lines })
+	else
+		api.nvim_buf_del_extmark(v.buf, v.ns, MARK)
 	end
 end
 
----@param v image_preview.View
-local function clear_view(v)
-	if api.nvim_buf_is_valid(v.buf) then
+local function drop(win)
+	local v = views[win]
+	views[win] = nil
+	if v and api.nvim_buf_is_valid(v.buf) then
 		api.nvim_buf_clear_namespace(v.buf, v.ns, 0, -1)
 	end
-	v.mark, v.width, v.height = nil, nil, nil
 end
 
--- Brings the view of a window in step with the buffer it shows and its text size.
+-- Brings the view of a window in step with the buffer it shows and its text size: no number
+-- column, no winbar.
 local function sync(win)
 	if not api.nvim_win_is_valid(win) then
 		return
 	end
 	local buf = api.nvim_win_get_buf(win)
-	local v = views[win]
+	local v = views[win] ---@type image_preview.View?
 	if v and v.buf ~= buf then
-		clear_view(v)
-		v.buf = buf
+		drop(win)
+		v = nil
 	end
 	if not buffers[buf] then
 		return
 	end
-	if not v then
+	local info = vim.fn.getwininfo(win)[1]
+	local width, height = info.width - info.textoff, info.height
+	if v and v.width == width and v.height == height then
+		return
+	end
+	if v then
+		v.width, v.height = width, height
+	else
 		local ns = api.nvim_create_namespace("image_preview.win" .. win)
 		api.nvim__ns_set(ns, { wins = { win } })
-		v = { ns = ns, buf = buf }
+		v = { ns = ns, buf = buf, width = width, height = height }
 		views[win] = v
 	end
-	local width, height = text_size(win)
-	if width ~= v.width or height ~= v.height then
-		v.width, v.height = width, height
-		put(v)
-	end
+	put(v)
 end
 
 local function sync_all(wins)
@@ -96,12 +90,12 @@ local function detach(buf)
 	if not f then
 		return
 	end
-	buffers[buf] = nil
-	for _, v in pairs(views) do
+	for win, v in pairs(views) do
 		if v.buf == buf then
-			clear_view(v)
+			drop(win)
 		end
 	end
+	buffers[buf] = nil
 	ip.release(f.img, buf)
 end
 
@@ -125,7 +119,6 @@ end
 -- The BufReadCmd of an image file: one blank row, and the file's image under it (design.md
 -- 画像のファイルを開く).
 local function open_file(buf)
-	detach(buf)
 	local bo = vim.bo[buf]
 	bo.buftype = "nowrite"
 	bo.swapfile = false
@@ -170,6 +163,8 @@ function M.start()
 			end
 		end,
 	})
+	-- The events place the marks before nvim draws the windows. on_end alone places the same cells,
+	-- but nvim sends the GUI more bytes (design.md D12).
 	autocmd({ "BufWinEnter", "WinNew" }, {
 		callback = function()
 			sync(api.nvim_get_current_win())
@@ -182,12 +177,7 @@ function M.start()
 	})
 	autocmd("WinClosed", {
 		callback = function(args)
-			local win = tonumber(args.match)
-			local v = win and views[win]
-			if v then
-				clear_view(v)
-				views[win] = nil
-			end
+			drop(tonumber(args.match))
 		end,
 	})
 	autocmd("WinResized", {
@@ -195,18 +185,12 @@ function M.start()
 			sync_all(vim.v.event.windows)
 		end,
 	})
+	local function sync_every()
+		sync_all(api.nvim_list_wins())
+	end
 	-- nvim draws and flushes the resized screen right after VimResized, before WinResized.
-	autocmd("VimResized", {
-		callback = function()
-			sync_all(api.nvim_list_wins())
-		end,
-	})
-	autocmd("OptionSet", {
-		pattern = WIDTH_OPTIONS,
-		callback = function()
-			sync_all(vim.v.option_type == "local" and { api.nvim_get_current_win() } or api.nvim_list_wins())
-		end,
-	})
+	autocmd("VimResized", { callback = sync_every })
+	autocmd("OptionSet", { pattern = WIDTH_OPTIONS, callback = sync_every })
 	-- The size can change with no event, as when 'signcolumn' is auto and a sign appears. on_end
 	-- sees the new size before the flush, and the marks placed here are drawn in it.
 	api.nvim_set_decoration_provider(api.nvim_create_namespace("image_preview.provider"), {
