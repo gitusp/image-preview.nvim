@@ -700,7 +700,7 @@ return { errmsg = errmsg, window = { top, top + vim.api.nvim_win_get_height(win)
 # consumer.hold(src, ...) holds the srcs for the current buffer and places their cells under its row
 # 0, one image under another in the order held, each the widest within the text width × the text
 # height − 1 of the buffer's window. It places them again on User ImagePreviewChanged, whose data.src
-# it adds to consumer.events. consumer.placed is the number of images with cells. consumer.release()
+# it adds to consumer.events, after a flush of the cells as the event found them. consumer.placed is the number of images with cells. consumer.release()
 # takes the cells away, lets go of the images, and returns them.
 CONSUMER = """
 local api = vim.api
@@ -748,6 +748,8 @@ api.nvim_create_autocmd("User", {
 	pattern = "ImagePreviewChanged",
 	callback = function(args)
 		table.insert(consumer.events, args.data.src)
+		-- A flush of the cells as the event found them: the audits fail if the old id is gone.
+		vim.cmd("redraw!")
 		if consumer.buf then
 			place()
 		end

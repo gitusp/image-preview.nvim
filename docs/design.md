@@ -496,7 +496,7 @@ R を減らすには、C を減らす。
 
 - 使い手が autocmd の中で置き直せば、unload した `id` のセルは、どの `flush` にも出ない。
 - 2026-12-07 に、使い捨てのシナリオで確かめた。使い手が autocmd の中で置き直すと、`flush` ごとの監査は通り、古い `id` は、置き直しの後に unload された。1 回である。
-- `event` のシナリオは、autocmd の中で置き直す使い手が、ファイルの変更、セルの大きさの変更、ファイルの削除を通して、監査を通ることを確かめる。autocmd と unload の順は、確かめない。このプラグインが先に unload するように順を入れ替えても、`event` は通った。`CONSUMER` が autocmd の中で置き直す前に `redraw!` で `flush` させると、入れ替えた順だけが、手順 6 の監査 2 で失敗した。今の順では、`redraw!` を足しても、25 個のシナリオがすべて通った。2026-12-07 に、1 回ずつ確かめた。
+- `event` のシナリオは、autocmd の中で置き直す使い手が、ファイルの変更、セルの大きさの変更、ファイルの削除を通して、監査を通ることを確かめる。autocmd と unload の順も確かめる。`CONSUMER` は、autocmd の中で置き直す前に、`redraw!` で `flush` させる。この `flush` には、autocmd が来たときのセルが描かれる。このプラグインが先に unload するように順を入れ替えると、`event` は、手順 6 の監査 2 で失敗した。`redraw!` がなければ、入れ替えた順でも `event` は通った。今の順では、25 個のシナリオがすべて通った。2026-12-07 に、1 回ずつ確かめた。
 - URL の取得に失敗しても、知らせない。セルは変わらないからである。`loaded` は、取得の間も、失敗の後も偽である。
 
 ### D8 API の画像は、持つ使い手が手放す
@@ -544,7 +544,7 @@ images = [{ file = "a.png", row = 1, col = 0, cols = 40, rows = 12 }]
 どのシナリオも、`setup` の後に、`tests/run.py` の `CONSUMER` を読み込む。markdown-style.nvim の代わりの、小さな API の使い手である。手順の `lua` は、グローバルの `consumer` を使う。
 
 - `consumer.hold(src, ...)` は、今のバッファで各 `src` を `hold` し、そのバッファの行 0 の下に置く。画像は、`hold` した順に縦に並ぶ。各画像の枠は、そのバッファの窓の文字の幅と、窓の文字の高さ − 1 行である。
-- User autocmd `ImagePreviewChanged` で、`data.src` を `consumer.events` に足し、置き直す。
+- User autocmd `ImagePreviewChanged` で、`data.src` を `consumer.events` に足し、`redraw!` で `flush` させてから、置き直す。この `flush` で、autocmd が来たときに、古い `id` を GUI がまだ持っていることを監査する ([D7](#d7-セルが変わったことはuser-autocmd-で古い-id-の-unload-の前に知らせる))。
 - `consumer.placed` は、セルを置いた画像の数である。URL の画像を待つ `wait` の手順に使う。
 - `consumer.release()` は、セルを消してから、すべての画像を手放し、手放した画像を返す。
 

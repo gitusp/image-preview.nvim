@@ -63,8 +63,8 @@ function M.loaded(img)
 end
 
 -- The cells of the image as virt_lines: the widest placement within `width` × `height` cells, at
--- most the image's natural width and at least 1 column. #lines is R. Nil until the GUI holds the
--- image, and with no width. After User ImagePreviewChanged with data.src of the image, the lines
+-- most the image's natural width and at least 1 column. #lines is R. Nil while the GUI does not
+-- hold the image, and with no width. After User ImagePreviewChanged with data.src of the image, the lines
 -- may differ: place them again before the autocmd returns.
 ---@param img image_preview.Image
 ---@param width integer
