@@ -134,7 +134,7 @@ end
 insert モードの間に打った URL を取らない規則は、使い手に移した。
 
 - 前は、このプラグインが、insert モードと Replace モードの間に見つけた URL を、`InsertLeave` まで取らなかった。`()` を先に打つ書き方では、URL を 1 文字打つたびに、別の URL の画像ができるからである。
-- 今は、markdown-style.nvim が、insert モードか Replace モードの間に読んだ URL を、そのモードが終わったときの `ModeChanged` で `hold` する。
+- 今は、markdown-style.nvim が、insert モードか Replace モードの間に読んだ URL を、normal モードに戻ったときの `ModeChanged` で `hold` する。`<C-o>` と `<C-r>` で動かすコマンドの間は、待ったままである。
 - `InsertLeave` は使わない。`<C-c>` で insert モードを出ると、`ModeChanged` は起きるが、`InsertLeave` は起きないからである。2026-12-07 に、1 回ずつ確かめた。`ModeChanged` では、`<C-c>` の後に URL を 1 回要求した。`InsertLeave` では、一度も要求しなかった。
 
 `release` と `loaded` は、次のように使う。
