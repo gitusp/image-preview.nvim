@@ -6,10 +6,12 @@ local remote = require("image_preview.remote")
 
 local M = {}
 
----@class image_preview.Shown An image that the GUI holds, and its natural size in points.
+---@class image_preview.Shown The id that the cells use, and the image's natural size in points.
 ---@field id integer
 ---@field width number
 ---@field height number
+---@field unloaded true? The GUI let go of the id while no window showed a buffer that holds the
+---image. The id stays taken: the cells keep it until the next reply (design.md id と unload).
 
 ---@class image_preview.Image
 ---@field key string The absolute path, or the URL.
@@ -23,7 +25,8 @@ local M = {}
 
 ---@type table<string, image_preview.Image>
 local images = {}
--- The image of each id that the GUI holds or loads for the plugin.
+-- The image of each id in use: one that the GUI holds or loads, or that the cells keep after the
+-- GUI let go of it.
 ---@type table<integer, image_preview.Image>
 local by_id = {}
 local next_id = 0
@@ -59,15 +62,24 @@ local function unload(id)
 	contract.unload(id)
 end
 
--- The cells of the image change to `shown`: its users place them again, and then the GUI unloads
--- the old id (design.md D7).
+-- Frees the id of the cells. The GUI unloads it, unless it did when no window showed the image.
+---@param shown image_preview.Shown
+local function drop(shown)
+	by_id[shown.id] = nil
+	if not shown.unloaded then
+		contract.unload(shown.id)
+	end
+end
+
+-- The cells of the image change to `shown`: its users place them again, and then the old id goes
+-- (design.md D7).
 ---@param shown image_preview.Shown?
 local function show(img, shown)
 	local old = img.shown
 	img.shown = shown
 	changed(img)
 	if old then
-		unload(old.id)
+		drop(old)
 	end
 end
 
@@ -90,14 +102,41 @@ local function load(img, st)
 	end
 end
 
--- Loads the image again if its file changed since the last load.
+-- Whether a window in any tab page shows a buffer that holds the image.
+local function in_view(img)
+	for buf in pairs(img.holders) do
+		if vim.fn.win_findbuf(buf)[1] then
+			return true
+		end
+	end
+	return false
+end
+
+-- The GUI lets go of the image, and of its load. The cells keep the id and the size, so the text
+-- does not move when a window shows the image again (design.md id と unload).
+local function park(img)
+	if img.pending then
+		unload(img.pending)
+		img.pending = nil
+		img.stamp = nil
+	end
+	local s = img.shown
+	if s and not s.unloaded then
+		contract.unload(s.id)
+		s.unloaded = true
+	end
+end
+
+-- While a window shows the image, loads it again if its file changed since the last load, or if
+-- the GUI let go of it.
 ---@param img image_preview.Image
 local function check(img)
-	if img.path then
-		local st = stamp(img.path)
-		if st ~= img.stamp then
-			load(img, st)
-		end
+	if not img.path or not in_view(img) then
+		return
+	end
+	local st = stamp(img.path)
+	if st ~= img.stamp or (img.shown and img.shown.unloaded and not img.pending) then
+		load(img, st)
 	end
 end
 
@@ -131,7 +170,7 @@ end
 
 -- C and R of the widest placement of the image within `width` × `height` cells: at most its natural
 -- width, and at least 1 column, even when 1 column is taller than `height` (design.md 置き場所).
--- Nil until the GUI holds the image, and with no width.
+-- Nil while the image has no cells, and with no width.
 ---@return integer?, integer?
 function M.fit(img, width, height)
 	local s = img.shown
@@ -143,7 +182,7 @@ function M.fit(img, width, height)
 	return cols, contract.rows(s.width, s.height, cols)
 end
 
--- The cell size changed: the cells of every image the GUI holds change.
+-- The cell size changed: the cells of every image change.
 local function resized()
 	for _, img in pairs(images) do
 		if img.shown then
@@ -152,8 +191,8 @@ local function resized()
 	end
 end
 
--- buf lets go of the image. With no holder left, the image is dropped: its fetch stops, and the GUI
--- unloads it. The caller has taken buf's cells of it away.
+-- buf lets go of the image. With no holder left, the image is dropped: its fetch stops, and its ids
+-- go. The caller has taken buf's cells of it away.
 ---@param img image_preview.Image
 ---@param buf integer
 function M.release(img, buf)
@@ -170,7 +209,7 @@ function M.release(img, buf)
 		img.pending = nil
 	end
 	if img.shown then
-		unload(img.shown.id)
+		drop(img.shown)
 		img.shown = nil
 	end
 end
@@ -194,8 +233,8 @@ local function reply(data)
 	end
 end
 
--- Has the GUI's replies, its cell size, and the focus reach the images, and defines the marker's
--- group. The API needs them with no image file's buffer too.
+-- Has the GUI's replies, its cell size, the focus, and the windows reach the images, and defines
+-- the marker's group. The API needs them with no image file's buffer too.
 function M.start()
 	local group = api.nvim_create_augroup("image_preview", { clear = true })
 	contract.define()
@@ -217,6 +256,39 @@ function M.start()
 		end,
 	})
 	api.nvim_create_autocmd("FocusGained", { group = group, callback = check_all })
+	-- The GUI keeps only the images that a window shows (design.md 置き直す時機).
+	api.nvim_create_autocmd("BufWinEnter", {
+		group = group,
+		callback = function(args)
+			for _, img in pairs(images) do
+				if img.holders[args.buf] then
+					check(img)
+				end
+			end
+		end,
+	})
+	local hidden = false
+	api.nvim_create_autocmd("BufHidden", {
+		group = group,
+		callback = function()
+			hidden = true
+		end,
+	})
+	-- on_end comes after the buffer that took a window's place held its images, which
+	-- markdown-style.nvim does in its provider's on_start: an image it shares stays.
+	api.nvim_set_decoration_provider(api.nvim_create_namespace("image_preview.images"), {
+		on_end = function()
+			if not hidden then
+				return
+			end
+			hidden = false
+			for _, img in pairs(images) do
+				if not in_view(img) then
+					park(img)
+				end
+			end
+		end,
+	})
 end
 
 return M

@@ -33,7 +33,8 @@ end
 local SCHEMES = { http = true, https = true }
 
 -- The image of src, held by buf: src is an absolute path, or an http or https URL. A new image
--- starts to load, or to fetch. A path that is no file is held, and loads once it is one.
+-- starts to fetch, and to load once a window shows buf. A path that is no file is held, and loads
+-- once it is one.
 ---@param src string
 ---@param buf integer
 ---@return image_preview.Image
@@ -48,16 +49,16 @@ function M.hold(src, buf)
 	return require("image_preview.images").hold(src, url, buf)
 end
 
--- buf lets go of the image. With no buffer left that holds it, its fetch stops and the GUI unloads
--- it. The caller takes its cells of the image away first.
+-- buf lets go of the image. With no buffer left that holds it, its fetch stops and the GUI lets go
+-- of it. The caller takes its cells of the image away first.
 ---@param img image_preview.Image
 ---@param buf integer
 function M.release(img, buf)
 	require("image_preview.images").release(img, buf)
 end
 
--- Whether the GUI holds the image or loads it: letting go of it would load it again on the next
--- hold.
+-- Whether the image has cells or loads: letting go of it would load it again on the next hold.
+-- True too while the GUI has let go of it because no window showed a buffer that holds it.
 ---@param img image_preview.Image
 ---@return boolean
 function M.loaded(img)
@@ -74,8 +75,10 @@ function M.error(img)
 end
 
 -- The cells of the image as virt_lines: the widest placement within `width` × `height` cells, at
--- most the image's natural width and at least 1 column. #lines is R. Nil while the GUI does not
--- hold the image, and with no width. After User ImagePreviewChanged with data.src of the image, the lines
+-- most the image's natural width and at least 1 column. #lines is R. Nil with no width, and while
+-- the image has no cells: before the GUI read it, and after it failed to or the file went. While
+-- the GUI loads again an image that no window showed, the lines are the ones it had, so the text
+-- stays put (design.md D14). After User ImagePreviewChanged with data.src of the image, the lines
 -- may differ: place them again before the autocmd returns.
 ---@param img image_preview.Image
 ---@param width integer
@@ -89,7 +92,7 @@ function M.lines(img, width, height)
 end
 
 -- The GUI's cell width and height in points, as it last reported them. When they change, User
--- ImagePreviewChanged fires for each image the GUI holds, and reads them new. Added after api 1:
+-- ImagePreviewChanged fires for each image that has cells, and reads them new. Added after api 1:
 -- check that it is there.
 ---@return number width
 ---@return number height
