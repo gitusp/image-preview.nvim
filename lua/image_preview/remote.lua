@@ -10,15 +10,12 @@ local count = 0
 ---@class image_preview.Fetch
 ---@field url string
 ---@field done fun(path: string?)
----@field proc vim.SystemObj? The curl. Nil while the fetch waits for a slot.
+---@field proc vim.SystemObj?
 
--- By URL, the fetch that waits or runs. cancel removes it at once; its curl may live until it exits.
 ---@type table<string, image_preview.Fetch>
 local fetches = {}
--- The fetches that wait for a slot, oldest first. A canceled one stays and is skipped at its turn.
 ---@type image_preview.Fetch[]
 local queue = {}
--- The curls alive, killed ones included until they exit.
 local running = 0
 local LIMIT = 4
 
@@ -66,10 +63,8 @@ local function start(f)
 		f.url,
 	}, {}, function(result)
 		vim.schedule(function()
-			-- Before done, which can fetch again.
 			running = running - 1
 			if fetches[f.url] ~= f then
-				-- Canceled.
 				os.remove(part)
 			else
 				fetches[f.url] = nil
@@ -95,7 +90,6 @@ local function start(f)
 	end
 end
 
--- Starts the fetches that wait, in order, while a slot is free.
 function pump()
 	while running < LIMIT and #queue > 0 do
 		local f = table.remove(queue, 1)
@@ -106,8 +100,7 @@ function pump()
 end
 
 -- Calls done with the file of the URL's image once it is saved, or with nil when it cannot be.
--- done runs on the main loop, maybe before fetch returns. At most LIMIT curls run at once, and the
--- other URLs wait in the order they came.
+-- done runs on the main loop, maybe before fetch returns.
 ---@param url string
 ---@param done fun(path: string?)
 function M.fetch(url, done)

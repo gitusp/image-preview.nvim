@@ -376,13 +376,12 @@ def write_files(directory, files, server):
 
 class Server:
     """An HTTP server on 127.0.0.1 for the files under a directory. It keeps the paths it was asked
-    for as they arrive, and the most requests in flight at once. With stall, it holds every response
-    until serve is set."""
+    for."""
 
     def __init__(self, directory, stall=False):
         directory.mkdir(parents=True, exist_ok=True)
         self.requests = []
-        self.concurrent = 0
+        self.peak = 0
         self.serve = threading.Event()
         if not stall:
             self.serve.set()
@@ -399,12 +398,11 @@ class Server:
                 with lock:
                     server.requests.append(self.path)
                     in_flight += 1
-                    server.concurrent = max(server.concurrent, in_flight)
+                    server.peak = max(server.peak, in_flight)
                 try:
                     server.serve.wait()
                     super().do_GET()
                 except ConnectionError:
-                    # A curl that the plugin killed hung up.
                     pass
                 finally:
                     with lock:
@@ -416,7 +414,6 @@ class Server:
         self.thread.start()
 
     def close(self):
-        # No handler stays blocked.
         self.serve.set()
         self.httpd.shutdown()
         self.httpd.server_close()
@@ -645,8 +642,8 @@ def check_probe(probe, gui, nv, server):
     errors = []
     if "requests" in probe and sorted(server.requests) != sorted(probe["requests"]):
         errors.append(f"requests {sorted(server.requests)}, probe {sorted(probe['requests'])}")
-    if "concurrent" in probe and server.concurrent != probe["concurrent"]:
-        errors.append(f"{server.concurrent} requests at once, probe {probe['concurrent']}")
+    if "concurrent" in probe and server.peak != probe["concurrent"]:
+        errors.append(f"{server.peak} requests at once, probe {probe['concurrent']}")
     if "images" in probe:
         got = gui.images()
         want = sorted(probe["images"], key=lambda i: (i["row"], i["col"]))
