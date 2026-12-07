@@ -379,11 +379,7 @@ function M.start()
 		callback = function()
 			local info = vim.v.event.info
 			if info and info.id == contract.chan and contract.update(info.client and info.client.attributes) then
-				for win, v in pairs(views) do
-					if api.nvim_win_is_valid(win) then
-						put_all(v)
-					end
-				end
+				images.resized()
 			end
 		end,
 	})

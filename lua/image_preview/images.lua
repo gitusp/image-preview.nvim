@@ -35,6 +35,14 @@ local next_id = 0
 ---@type fun(img: image_preview.Image)
 M.on_change = function() end
 
+-- Tells that the image's cells changed: the hook first, then the users of the API, by User
+-- ImagePreviewChanged. Each places its cells of the image again before it returns, so that no flush
+-- shows the old id after its unload (design.md API).
+local function changed(img)
+	M.on_change(img)
+	api.nvim_exec_autocmds("User", { pattern = "ImagePreviewChanged", data = { src = img.key }, modeline = false })
+end
+
 ---@return string?
 local function stamp(path)
 	local st = vim.uv.fs_stat(path)
@@ -81,7 +89,7 @@ local function load(img, st)
 	local shown = img.shown
 	if shown then
 		img.shown = nil
-		M.on_change(img)
+		changed(img)
 		unload(shown.id)
 	end
 end
@@ -169,6 +177,15 @@ function M.fit(img, width, height)
 	return cols, contract.rows(s.width, s.height, cols)
 end
 
+-- The cell size changed: the cells of every image the GUI holds change.
+function M.resized()
+	for _, img in ipairs(current()) do
+		if images[img.key] == img and img.shown then
+			changed(img)
+		end
+	end
+end
+
 -- Whether the GUI holds the image, or loads it.
 function M.in_gui(img)
 	return img.shown ~= nil or img.pending ~= nil
@@ -211,7 +228,7 @@ function M.reply(data)
 	if data.error == nil and type(width) == "number" and type(height) == "number" and width > 0 and height > 0 then
 		img.shown = { id = id, width = width, height = height }
 		img.error = nil
-		M.on_change(img)
+		changed(img)
 	else
 		img.shown = nil
 		img.error = tostring(data.error or "no size in the reply")
@@ -221,7 +238,7 @@ function M.reply(data)
 		else
 			unload(id)
 		end
-		M.on_change(img)
+		changed(img)
 	end
 	if old then
 		unload(old.id)
