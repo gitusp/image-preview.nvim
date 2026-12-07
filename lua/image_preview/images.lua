@@ -197,7 +197,7 @@ end
 ---@param buf integer
 function M.release(img, buf)
 	img.holders[buf] = nil
-	if next(img.holders) or images[img.key] ~= img then
+	if next(img.holders) then
 		return
 	end
 	images[img.key] = nil
