@@ -7,7 +7,7 @@ local images = require("image_preview.images")
 
 local M = {}
 
-local group = api.nvim_create_augroup("image_preview", { clear = true })
+local group = api.nvim_create_augroup("image_preview.layout", { clear = true })
 
 -- The image of each image file's buffer, placed under its one row.
 ---@type table<integer, image_preview.Image>
@@ -165,26 +165,10 @@ local WIDTH_OPTIONS = { "number", "relativenumber", "numberwidth", "signcolumn",
 local IMAGE_FILES = { "*.png", "*.jpg", "*.jpeg", "*.gif", "*.heic", "*.heif", "*.webp", "*.tif", "*.tiff", "*.avif" }
 
 function M.start()
-	contract.define()
 	local function autocmd(event, opts)
 		opts.group = group
 		api.nvim_create_autocmd(event, opts)
 	end
-	autocmd("ColorScheme", { callback = contract.define })
-	autocmd("User", {
-		pattern = "NeovimGuiImage",
-		callback = function(args)
-			images.reply(args.data)
-		end,
-	})
-	autocmd("ChanInfo", {
-		callback = function()
-			local info = vim.v.event.info
-			if info and info.id == contract.chan and contract.update(info.client and info.client.attributes) then
-				images.resized()
-			end
-		end,
-	})
 	autocmd("BufReadCmd", {
 		pattern = IMAGE_FILES,
 		callback = function(args)
@@ -228,7 +212,6 @@ function M.start()
 			sync_all(vim.v.option_type == "local" and { api.nvim_get_current_win() } or api.nvim_list_wins())
 		end,
 	})
-	autocmd("FocusGained", { callback = images.check_all })
 	-- The size can change with no event, as when 'signcolumn' is auto and a sign appears. on_end
 	-- sees the new size before the flush, and the marks placed here are drawn in it.
 	api.nvim_set_decoration_provider(api.nvim_create_namespace("image_preview.provider"), {
