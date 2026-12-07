@@ -28,8 +28,6 @@ end
 -- The API for plugins that place images in their own virt_lines (design.md API). Call it only when
 -- M.api is 1.
 
-local SCHEMES = { http = true, https = true }
-
 -- The image of src, held by buf: src is an absolute path, or an http or https URL. A new image
 -- starts to fetch, and to load once a window shows buf. A path that is no file is held, and loads
 -- once it is one.
@@ -39,8 +37,7 @@ local SCHEMES = { http = true, https = true }
 function M.hold(src, buf)
 	vim.validate("src", src, "string")
 	vim.validate("buf", buf, "number")
-	local scheme = src:match("^(%a[%w+.-]*):")
-	local url = scheme ~= nil and SCHEMES[scheme:lower()] == true
+	local url = src:find("^[hH][tT][tT][pP][sS]?:") ~= nil
 	if not url and src:sub(1, 1) ~= "/" then
 		error("image_preview.hold: not an absolute path, nor an http or https URL: " .. src, 2)
 	end
