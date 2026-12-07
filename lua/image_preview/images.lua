@@ -68,15 +68,17 @@ local function load(img, st)
 		unload(img.pending)
 		img.pending = nil
 	end
-	img.stamp = st
 	if st then
+		-- Without an id, the stamp stays old, so that the next check loads again.
 		local id = take_id(img)
 		if id then
+			img.stamp = st
 			img.pending = id
 			contract.load(id, img.path)
 		end
 		return
 	end
+	img.stamp = nil
 	local shown = img.shown
 	if shown then
 		img.shown = nil
