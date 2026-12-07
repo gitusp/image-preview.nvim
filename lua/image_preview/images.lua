@@ -20,7 +20,7 @@ local M = {}
 ---@field shown image_preview.Shown? What the cells use.
 ---@field pending integer? The id of a load that the GUI has not answered.
 ---@field error string? The GUI's error for the last load, nil when the GUI read the file.
----@field fetch "deferred"|"running"|"failed"|nil Where the URL's fetch is, before the image is saved.
+---@field fetch "running"|"failed"|nil Where the URL's fetch is, before the image is saved.
 ---@field holders table<integer, true> The buffers that hold the image.
 
 ---@type table<string, image_preview.Image>
@@ -30,10 +30,18 @@ local images = {}
 local by_id = {}
 local next_id = 0
 
--- Called after an image's shown or error changed. The cells that used the old shown must be gone
--- when it returns.
+-- Called after an image's shown or error changed, or the cell size did. The cells that used the
+-- old shown must be gone when it returns.
 ---@type fun(img: image_preview.Image)
 M.on_change = function() end
+
+-- Tells that the image's cells changed: the hook first, then the users of the API, by User
+-- ImagePreviewChanged. Each places its cells of the image again before it returns, so that no flush
+-- shows the old id after its unload (design.md API).
+local function changed(img)
+	M.on_change(img)
+	api.nvim_exec_autocmds("User", { pattern = "ImagePreviewChanged", data = { src = img.key }, modeline = false })
+end
 
 ---@return string?
 local function stamp(path)
@@ -81,7 +89,7 @@ local function load(img, st)
 	local shown = img.shown
 	if shown then
 		img.shown = nil
-		M.on_change(img)
+		changed(img)
 		unload(shown.id)
 	end
 end
@@ -97,8 +105,8 @@ function M.check(img)
 	end
 end
 
--- The images as they are now. A load can add images while the caller goes through them: the layout
--- reads the rows that wait when an image changes.
+-- The images as they are now. A load can add images while the caller goes through them: a user of
+-- User ImagePreviewChanged may read its text and hold what it names.
 local function current()
 	return vim.tbl_values(images)
 end
@@ -123,8 +131,7 @@ local function fetch(img)
 	end)
 end
 
--- The image of a key, held by buf. A new image starts to load, or to fetch. In insert mode, a URL
--- waits for M.fetch_deferred: each char of a URL being typed would fetch another URL.
+-- The image of a key, held by buf. A new image starts to load, or to fetch.
 ---@param key string
 ---@param url boolean
 ---@param buf integer
@@ -137,20 +144,31 @@ function M.hold(key, url, buf)
 	end
 	img.holders[buf] = true
 	if img.url and not img.path and not img.fetch then
-		if api.nvim_get_mode().mode:find("^[iR]") then
-			img.fetch = "deferred"
-		else
-			fetch(img)
-		end
+		fetch(img)
 	end
 	M.check(img)
 	return img
 end
 
-function M.fetch_deferred()
+-- C and R of the widest placement of the image within `width` × `height` cells: at most its natural
+-- width, and at least 1 column, even when 1 column is taller than `height` (design.md 置き場所).
+-- Nil until the GUI holds the image, and with no width.
+---@return integer?, integer?
+function M.fit(img, width, height)
+	local s = img.shown
+	if not s or width < 1 then
+		return nil
+	end
+	local fit = math.floor(height * contract.cell_height * s.width / (s.height * contract.cell_width))
+	local cols = math.min(math.ceil(s.width / contract.cell_width), width, math.max(1, fit))
+	return cols, contract.rows(s.width, s.height, cols)
+end
+
+-- The cell size changed: the cells of every image the GUI holds change.
+function M.resized()
 	for _, img in ipairs(current()) do
-		if images[img.key] == img and img.fetch == "deferred" then
-			fetch(img)
+		if images[img.key] == img and img.shown then
+			changed(img)
 		end
 	end
 end
@@ -197,7 +215,7 @@ function M.reply(data)
 	if data.error == nil and type(width) == "number" and type(height) == "number" and width > 0 and height > 0 then
 		img.shown = { id = id, width = width, height = height }
 		img.error = nil
-		M.on_change(img)
+		changed(img)
 	else
 		img.shown = nil
 		img.error = tostring(data.error or "no size in the reply")
@@ -207,7 +225,7 @@ function M.reply(data)
 		else
 			unload(id)
 		end
-		M.on_change(img)
+		changed(img)
 	end
 	if old then
 		unload(old.id)

@@ -1,52 +1,47 @@
-description = "URL の画像を持つバッファがなくなると、動いている curl は止まり、待っている URL は取らない。止めた取得は何も保存しない"
+description = "URL の画像を持つものがなくなると、動いている curl は止まり、待っている URL は取らない。止めた取得は何も保存しない"
 requirements = ["R5.1"]
 size = [60, 20]
-open = "doc.md"
 stall = true
 
 [files]
 "www/a.png" = { png = [7, 14] }
-"doc.md" = """
-![1]({server}/a.png?1)
 
-![2]({server}/a.png?2)
-
-![3]({server}/a.png?3)
-
-![4]({server}/a.png?4)
-
-![5]({server}/a.png?5)
-
-![6]({server}/a.png?6)
-"""
+[[step]]
+lua = "consumer.hold('{server}/a.png?1', '{server}/a.png?2', '{server}/a.png?3', '{server}/a.png?4', '{server}/a.png?5', '{server}/a.png?6')"
 
 [[step]]
 requests = 4
 
 [[step]]
-command = "bwipeout"
+lua = "consumer.release()"
 
 [[step]]
 serve = true
 
-# 止めた取得は覚えていないので、開き直すと 6 つとも取り直す。
+# 止めた取得は覚えていないので、また持つと 6 つとも取り直す。
 [[step]]
-command = "edit doc.md"
+lua = "consumer.hold('{server}/a.png?1', '{server}/a.png?2', '{server}/a.png?3', '{server}/a.png?4', '{server}/a.png?5', '{server}/a.png?6')"
 
 [[step]]
 requests = 10
 
 [[step]]
-wait = "#vim.api.nvim_buf_get_extmarks(0, -1, 0, -1, { type = 'virt_lines' }) == 6"
+wait = "consumer.placed == 6"
 
+# 動いていた 4 つの curl は、止まっている。
 [[probe]]
 step = 3
+lua = "return #vim.api.nvim_get_proc_children(vim.fn.getpid())"
+equals = 0
+
+[[probe]]
+step = 4
 requests = ["/a.png?1", "/a.png?2", "/a.png?3", "/a.png?4"]
 lua = "return #vim.fn.glob(vim.fn.stdpath('cache') .. '/image-preview/*', true, true)"
 equals = 0
 
 [[probe]]
-step = 6
+step = 7
 concurrent = 4
 lua = "return #vim.fn.glob(vim.fn.stdpath('cache') .. '/image-preview/*', true, true)"
 equals = 6

@@ -1,24 +1,25 @@
-description = "markdown の中で GUI が読めなかった画像のファイルを、後で開いても、行に GUI の error が出る"
+description = "API で持った画像のファイルを GUI が読めなかった後に、そのファイルを開いても、行に GUI の error が出る"
 requirements = ["R2.1"]
 size = [60, 20]
-open = "doc.md"
+open = "note.txt"
 
 [files]
 "bad.png" = "not a png\n"
-"doc.md" = """
-![bad](bad.png)
-"""
+"note.txt" = "note\n"
+
+[[step]]
+lua = "consumer.hold('{dir}/bad.png')"
 
 [[step]]
 command = "edit bad.png"
 
 [[probe]]
-step = 0
+step = 1
 loads = 1
 marked = 0
 
 [[probe]]
-step = 1
+step = 2
 loads = 1
 marked = 0
 row = 0

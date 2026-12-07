@@ -1,25 +1,25 @@
-description = "画像を持つバッファがすべてなくなると unload される。画像のファイルを :e で開き直すと、新しい id で読む"
-requirements = ["R4.2"]
+description = "画像のファイルのバッファと API の使い手は、同じ画像を共に持つ。持つものがすべて手放すと unload される。画像のファイルを :e で開き直すと、新しい id で読む"
+requirements = ["R4.1", "R4.2"]
 size = [60, 20]
 open = "a.png"
 
 [files]
 "a.png" = { png = [70, 28] }
-"doc.md" = """
-![a](a.png)
-"""
 
 [[step]]
 command = "edit"
 
 [[step]]
-command = "edit doc.md"
+command = "enew"
+
+[[step]]
+lua = "consumer.hold('{dir}/a.png')"
 
 [[step]]
 command = "bwipeout a.png"
 
 [[step]]
-command = "bwipeout"
+lua = "consumer.release()"
 
 [[probe]]
 step = 1
@@ -27,19 +27,25 @@ images = [{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 }]
 ids = [0, 1]
 unloads = [0]
 
-# 同じ画像なので、読み直さない。
+# 隠れたバッファも、画像を持つ。
 [[probe]]
 step = 2
+marked = 0
+held = ["a.png"]
+
+# 同じ画像なので、読み直さない。
+[[probe]]
+step = 3
 images = [{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 }]
 loads = 2
 
 [[probe]]
-step = 3
+step = 4
 images = [{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 }]
 unloads = [0]
 
 [[probe]]
-step = 4
+step = 5
 held = []
 unloads = [0, 1]
 marked = 0

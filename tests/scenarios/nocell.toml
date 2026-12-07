@@ -6,23 +6,10 @@ attributes = { neovim_gui_scale = "1", neovim_gui_image = "1", neovim_gui_cell_w
 
 [files]
 "a.png" = { png = [70, 28] }
-"doc.md" = """
-![a](a.png)
-"""
-
-[[step]]
-command = "edit doc.md"
 
 [[probe]]
 step = 0
 loads = 0
 marked = 0
-lua = "return { vim.bo.buftype, vim.api.nvim_buf_get_lines(0, 0, 1, false)[1]:find('PNG', 1, true) ~= nil, vim.fn.exists('#image_preview'), package.loaded['image_preview.layout'] == nil }"
-equals = ["", true, 0, true]
-
-[[probe]]
-step = 1
-loads = 0
-marked = 0
-lua = "return #vim.api.nvim_buf_get_extmarks(0, -1, 0, -1, {})"
-equals = 0
+lua = "return { vim.bo.buftype, vim.api.nvim_buf_get_lines(0, 0, 1, false)[1]:find('PNG', 1, true) ~= nil, vim.fn.exists('#image_preview'), package.loaded['image_preview.layout'] == nil, require('image_preview').api == nil }"
+equals = ["", true, 0, true, true]

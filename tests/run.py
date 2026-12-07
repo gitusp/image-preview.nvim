@@ -356,7 +356,12 @@ def natural_size(path):
 
 
 def fill(text, directory, server):
-    """The text with {dir} and {server} replaced by nvim's working directory and the server's URL."""
+    """The text with {dir} and {server} replaced by nvim's working directory and the server's URL.
+    A list is filled item by item, and any other value comes back as it is."""
+    if isinstance(text, list):
+        return [fill(item, directory, server) for item in text]
+    if not isinstance(text, str):
+        return text
     return text.replace("{dir}", str(directory)).replace("{server}", server)
 
 
@@ -672,8 +677,9 @@ def check_probe(probe, gui, nv, server):
         errors.append(f"cursor {list(gui.cursor)}, probe {probe['cursor']}")
     if "lua" in probe:
         got = nv.call("nvim_exec_lua", fill(probe["lua"], gui.dir, server.url), [])
-        if got != probe["equals"]:
-            errors.append(f"lua {probe['lua']!r}: {got!r}, probe {probe['equals']!r}")
+        want = fill(probe["equals"], gui.dir, server.url)
+        if got != want:
+            errors.append(f"lua {probe['lua']!r}: {got!r}, probe {want!r}")
     return errors
 
 
@@ -688,6 +694,67 @@ vim.v.errmsg = ""
 local win = vim.api.nvim_get_current_win()
 local top = vim.fn.win_screenpos(win)[1] - 1
 return { errmsg = errmsg, window = { top, top + vim.api.nvim_win_get_height(win) } }
+"""
+
+# A user of the API, as markdown-style.nvim is, that the scenarios drive with `lua` steps.
+# consumer.hold(src, ...) holds the srcs for the current buffer and places their cells under its row
+# 0, one image under another in the order held, each the widest within the text width × the text
+# height − 1 of the buffer's window. It places them again on User ImagePreviewChanged, whose data.src
+# it adds to consumer.events, after a flush of the cells as the event found them. consumer.placed is the number of images with cells. consumer.release()
+# takes the cells away, lets go of the images, and returns them.
+CONSUMER = """
+local api = vim.api
+local ip = require("image_preview")
+local ns = api.nvim_create_namespace("consumer")
+consumer = { imgs = {}, placed = 0, events = {} }
+
+local function place()
+	local info = vim.fn.getwininfo(vim.fn.bufwinid(consumer.buf))[1]
+	local width, height = info and info.width - info.textoff or 0, info and info.height or 0
+	local lines = {}
+	consumer.placed = 0
+	for _, img in ipairs(consumer.imgs) do
+		local cells = ip.lines(img, width, height - 1)
+		if cells then
+			consumer.placed = consumer.placed + 1
+			vim.list_extend(lines, cells)
+		end
+	end
+	api.nvim_buf_clear_namespace(consumer.buf, ns, 0, -1)
+	if #lines > 0 then
+		api.nvim_buf_set_extmark(consumer.buf, ns, 0, 0, { virt_lines = lines })
+	end
+end
+
+function consumer.hold(...)
+	consumer.buf = api.nvim_get_current_buf()
+	for _, src in ipairs({ ... }) do
+		table.insert(consumer.imgs, ip.hold(src, consumer.buf))
+	end
+	place()
+end
+
+function consumer.release()
+	local imgs = consumer.imgs
+	consumer.imgs = {}
+	place()
+	for _, img in ipairs(imgs) do
+		ip.release(img, consumer.buf)
+	end
+	return imgs
+end
+
+api.nvim_create_autocmd("User", {
+	pattern = "ImagePreviewChanged",
+	callback = function(args)
+		table.insert(consumer.events, args.data.src)
+		-- A flush of the cells as the event found them: the audits fail if the old id is gone.
+		vim.cmd("redraw!")
+		if consumer.buf then
+			place()
+		end
+	end,
+})
 """
 
 STEP_KINDS = ("input", "command", "lua", "resize", "client_info", "focus", "release", "write", "wait", "requests", "serve")
@@ -770,6 +837,7 @@ def run_scenario(path, shown=None):
             if "before" in sc:
                 nv.call("nvim_exec_lua", sc["before"], [])
             nv.call("nvim_exec_lua", "require('image_preview').setup()", [])
+            nv.call("nvim_exec_lua", CONSUMER, [])
             if "open" in sc:
                 nv.call("nvim_exec_lua", "vim.cmd.edit(vim.fn.fnameescape(...))", [sc["open"]])
             check(0)

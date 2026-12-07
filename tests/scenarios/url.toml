@@ -1,68 +1,47 @@
-description = "HTTP の URL の画像を、キャッシュのディレクトリに保存して置く。取れない URL には置かない。insert モードの間は取りに行かない"
+description = "HTTP の URL の画像を、キャッシュのディレクトリに保存して置く。取れない URL には置かない。手放した後にまた持つと、取れた URL は取り直さず、取れなかった URL はもう一度取る"
 requirements = ["R5.1"]
 size = [60, 20]
-open = "doc.md"
 
 [files]
 "www/r.png" = { png = [70, 28] }
-"www/s.png" = { png = [35, 14] }
-"doc.md" = """
-![r]({server}/r.png)
 
-![none]({server}/none.png)
-"""
+[[step]]
+lua = "consumer.hold('{server}/r.png', '{server}/none.png')"
 
 [[step]]
 requests = 2
 
 [[step]]
-wait = "#vim.api.nvim_buf_get_extmarks(0, -1, 0, -1, { type = 'virt_lines' }) == 1"
-
-# insert モードのまま、URL を打つ。
-[[step]]
-input = "Go![s]()<Left>{server}/s"
+wait = "consumer.placed == 1"
 
 [[step]]
-input = ".png<Esc>"
+lua = "consumer.release()"
+
+[[step]]
+lua = "consumer.hold('{server}/r.png', '{server}/none.png')"
 
 [[step]]
 requests = 3
 
 [[step]]
-wait = "#vim.api.nvim_buf_get_extmarks(0, -1, 0, -1, { type = 'virt_lines' }) == 2"
-
-# 開き直すと、取れた URL は取り直さず、取れなかった URL はもう一度取る。
-[[step]]
-command = "bwipeout!"
-
-[[step]]
-command = "edit doc.md"
-
-[[step]]
-requests = 4
+wait = "consumer.placed == 1"
 
 [[probe]]
-step = 2
+step = 3
 images = [{ row = 1, col = 0, cols = 10, rows = 2 }]
 requests = ["/r.png", "/none.png"]
 lua = "return vim.uv.fs_stat(vim.fs.joinpath(vim.fn.stdpath('cache'), 'image-preview', vim.fn.sha256('{server}/r.png'))) ~= nil"
 equals = true
 
 [[probe]]
-step = 3
-requests = ["/r.png", "/none.png"]
+step = 4
+held = []
+marked = 0
 
 [[probe]]
-step = 6
-images = [
-	{ row = 1, col = 0, cols = 10, rows = 2 },
-	{ row = 6, col = 0, cols = 5, rows = 1 },
-]
-requests = ["/r.png", "/none.png", "/s.png"]
-lua = "return #vim.fn.glob(vim.fn.stdpath('cache') .. '/image-preview/*', true, true)"
-equals = 2
-
-[[probe]]
-step = 9
+step = 7
 images = [{ row = 1, col = 0, cols = 10, rows = 2 }]
-requests = ["/r.png", "/none.png", "/s.png", "/none.png"]
+requests = ["/r.png", "/none.png", "/none.png"]
+loads = 2
+lua = "return #vim.fn.glob(vim.fn.stdpath('cache') .. '/image-preview/*', true, true)"
+equals = 1

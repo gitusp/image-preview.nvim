@@ -1,0 +1,75 @@
+description = "API の使い手は、User ImagePreviewChanged で置き直す。data.src は持った src である。ファイルが変わると、返事の後に知らせてから古い id を unload する。セルの大きさが変わったときと、ファイルが消えたときも知らせる"
+requirements = ["R2.4", "R3.1", "R4.3", "R6.1"]
+size = [60, 20]
+hold = true
+
+[files]
+"a.png" = { png = [70, 28] }
+
+[[step]]
+lua = "consumer.hold('{dir}/a.png')"
+
+[[step]]
+release = true
+
+[[step]]
+write = { "a.png" = { png = [140, 56] } }
+
+[[step]]
+focus = false
+
+[[step]]
+focus = true
+
+[[step]]
+release = true
+
+# 14 × 28 ポイントのセル。140 × 56 ポイントの画像は、C = 10、R = 2 である。
+[[step]]
+client_info = { neovim_gui_scale = "1", neovim_gui_image = "1", neovim_gui_cell_width = "14", neovim_gui_cell_height = "28" }
+
+[[step]]
+write = { "a.png" = { delete = true } }
+
+[[step]]
+focus = false
+
+[[step]]
+focus = true
+
+[[probe]]
+step = 2
+images = [{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 }]
+lua = "return consumer.events"
+equals = ["{dir}/a.png"]
+
+# 返事までは、古い id のセルが残る。
+[[probe]]
+step = 5
+images = [{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 }]
+ids = [0, 1]
+unloads = []
+lua = "return consumer.events"
+equals = ["{dir}/a.png"]
+
+[[probe]]
+step = 6
+images = [{ file = "a.png", row = 1, col = 0, cols = 20, rows = 4 }]
+unloads = [0]
+lua = "return consumer.events"
+equals = ["{dir}/a.png", "{dir}/a.png"]
+
+[[probe]]
+step = 7
+images = [{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 }]
+loads = 2
+lua = "return consumer.events"
+equals = ["{dir}/a.png", "{dir}/a.png", "{dir}/a.png"]
+
+[[probe]]
+step = 10
+marked = 0
+held = []
+unloads = [0, 1]
+lua = "return { require('image_preview').loaded(consumer.imgs[1]), consumer.events }"
+equals = [false, ["{dir}/a.png", "{dir}/a.png", "{dir}/a.png", "{dir}/a.png"]]

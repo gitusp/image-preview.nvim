@@ -1,7 +1,6 @@
 description = "curl は、使う人の .curlrc を読まず、URL の [] を広げない"
 requirements = ["R5.1"]
 size = [60, 20]
-open = "doc.md"
 
 [files]
 # HOME の .curlrc である。curl が読めば、この URL も取る。
@@ -9,14 +8,14 @@ open = "doc.md"
 url = "{server}/curlrc.png"
 """
 "www/g[1-2].png" = { png = [70, 28] }
-"doc.md" = """
-![g]({server}/g[1-2].png)
-"""
 
 [[step]]
-wait = "#vim.api.nvim_buf_get_extmarks(0, -1, 0, -1, { type = 'virt_lines' }) == 1"
+lua = "consumer.hold('{server}/g[1-2].png')"
+
+[[step]]
+wait = "consumer.placed == 1"
 
 [[probe]]
-step = 1
+step = 2
 images = [{ row = 1, col = 0, cols = 10, rows = 2 }]
 requests = ["/g[1-2].png"]

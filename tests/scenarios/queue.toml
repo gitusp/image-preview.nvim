@@ -1,24 +1,13 @@
-description = "同時に動く curl は 4 つまでである。残りの URL は、見つけた順に待つ"
+description = "同時に動く curl は 4 つまでである。残りの URL は、持った順に待つ"
 requirements = ["R5.1"]
 size = [60, 20]
-open = "doc.md"
 stall = true
 
 [files]
 "www/a.png" = { png = [7, 14] }
-"doc.md" = """
-![1]({server}/a.png?1)
 
-![2]({server}/a.png?2)
-
-![3]({server}/a.png?3)
-
-![4]({server}/a.png?4)
-
-![5]({server}/a.png?5)
-
-![6]({server}/a.png?6)
-"""
+[[step]]
+lua = "consumer.hold('{server}/a.png?1', '{server}/a.png?2', '{server}/a.png?3', '{server}/a.png?4', '{server}/a.png?5', '{server}/a.png?6')"
 
 [[step]]
 requests = 4
@@ -27,14 +16,14 @@ requests = 4
 serve = true
 
 [[step]]
-wait = "#vim.api.nvim_buf_get_extmarks(0, -1, 0, -1, { type = 'virt_lines' }) == 6"
+wait = "consumer.placed == 6"
 
 [[probe]]
-step = 1
+step = 2
 concurrent = 4
 requests = ["/a.png?1", "/a.png?2", "/a.png?3", "/a.png?4"]
 
 [[probe]]
-step = 3
+step = 4
 concurrent = 4
 requests = ["/a.png?1", "/a.png?2", "/a.png?3", "/a.png?4", "/a.png?5", "/a.png?6"]
