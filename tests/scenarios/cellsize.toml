@@ -1,7 +1,13 @@
-description = "GUI のチャンネルの ChanInfo でセルの大きさが変わると、置き直される。ほかのチャンネルでは置き直さない"
-requirements = ["R3.1"]
+description = "GUI のチャンネルの ChanInfo でセルの大きさが変わると、置き直され、cell_size は新しい大きさを返す。ほかのチャンネルと読めない値では、どちらも変わらない"
+requirements = ["R3.1", "R6.1"]
 size = [60, 20]
 open = "a.png"
+before = """
+sizes = {}
+vim.api.nvim_create_autocmd("User", { pattern = "ImagePreviewChanged", callback = function()
+	table.insert(sizes, { require("image_preview").cell_size() })
+end })
+"""
 
 [files]
 "a.png" = { png = [560, 336], dpi = 144 }
@@ -46,3 +52,29 @@ images = [{ file = "a.png", row = 1, col = 0, cols = 26, rows = 8 }]
 step = 4
 images = [{ file = "a.png", row = 1, col = 0, cols = 40, rows = 12 }]
 loads = 1
+
+# cell_size は、GUI が最後に知らせたセルの大きさのポイント数を返す。sizes は、ImagePreviewChanged の中で読んだ cell_size である。
+[[probe]]
+step = 0
+lua = "return { { require('image_preview').cell_size() }, sizes }"
+equals = [[7, 14], [[7, 14]]]
+
+[[probe]]
+step = 1
+lua = "return { { require('image_preview').cell_size() }, sizes }"
+equals = [[11, 21], [[7, 14], [11, 21]]]
+
+[[probe]]
+step = 2
+lua = "return { { require('image_preview').cell_size() }, sizes }"
+equals = [[11, 21], [[7, 14], [11, 21]]]
+
+[[probe]]
+step = 3
+lua = "return { { require('image_preview').cell_size() }, sizes }"
+equals = [[11, 21], [[7, 14], [11, 21]]]
+
+[[probe]]
+step = 4
+lua = "return { { require('image_preview').cell_size() }, sizes }"
+equals = [[7, 14], [[7, 14], [11, 21], [7, 14]]]
