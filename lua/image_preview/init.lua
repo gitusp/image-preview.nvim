@@ -88,4 +88,14 @@ function M.lines(img, width, height)
 	end
 end
 
+-- The GUI's cell width and height in points, as it last reported them. When they change, User
+-- ImagePreviewChanged fires for each image the GUI holds, and reads them new. Added after api 1:
+-- check that it is there.
+---@return number width
+---@return number height
+function M.cell_size()
+	local contract = require("image_preview.contract")
+	return contract.cell_width, contract.cell_height
+end
+
 return M
