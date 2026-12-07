@@ -1,0 +1,51 @@
+description = "error は、GUI が最後の返事で読めなかった理由を返す。返事の前と、読めた後は nil である。読み直す間は、前の理由のままである"
+requirements = ["R6.1"]
+size = [60, 20]
+hold = true
+
+[files]
+"bad.png" = "not a png\n"
+
+[[step]]
+lua = "consumer.hold('{dir}/bad.png')"
+
+[[step]]
+release = true
+
+[[step]]
+write = { "bad.png" = { png = [70, 28] } }
+
+[[step]]
+focus = false
+
+[[step]]
+focus = true
+
+[[step]]
+release = true
+
+[[probe]]
+step = 1
+loads = 1
+lua = "local ip = require('image_preview') return { ip.error(consumer.imgs[1]) == nil, ip.loaded(consumer.imgs[1]) }"
+equals = [true, true]
+
+[[probe]]
+step = 2
+marked = 0
+held = []
+lua = "local ip = require('image_preview') return { ip.error(consumer.imgs[1]), ip.loaded(consumer.imgs[1]), consumer.events }"
+equals = ["the file is not an image that the fake GUI reads", false, ["{dir}/bad.png"]]
+
+[[probe]]
+step = 5
+loads = 2
+marked = 0
+lua = "return require('image_preview').error(consumer.imgs[1])"
+equals = "the file is not an image that the fake GUI reads"
+
+[[probe]]
+step = 6
+images = [{ file = "bad.png", row = 1, col = 0, cols = 10, rows = 2 }]
+lua = "return { require('image_preview').error(consumer.imgs[1]) == nil, consumer.events }"
+equals = [true, ["{dir}/bad.png", "{dir}/bad.png"]]

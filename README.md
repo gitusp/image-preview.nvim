@@ -30,7 +30,7 @@ require("image_preview").setup()
 
 - `setup` は、そのときに attach している UI から、約束に従う GUI があるかを確かめる。init.lua の中で呼べば、neovim-gui の属性を読める。読み込みを遅らせる設定は、まだ確かめていない。
 - 約束に従う GUI がないか、nvim に `nvim__ns_set` がなければ、`setup` は何もしない。
-- 開く画像のファイルの拡張子は、`png`、`jpg`、`jpeg`、`gif`、`heic`、`heif`、`webp`、`tif`、`tiff`、`avif` である。バッファは空の行 1 つで、画像はその下に描かれる。バッファは変えられず、`:w` で書くこともできない。GUI が読めなかったときは、その行に理由が出る。
+- 開く画像のファイルの拡張子は、`png`、`jpg`、`jpeg`、`gif`、`heic`、`heif`、`webp`、`tif`、`tiff`、`avif` である。バッファは空の行 1 つで、画像はその下に描かれる。バッファは変えられず、`:w` で書くこともできない。GUI が読めなかったときは、その行に理由が出る。名前が `/` で始まらないバッファは扱わない。zip.vim で開いた zip の中の画像は、zip.vim が読む。
 - markdown の画像を描くには、markdown-style.nvim も入れる。2 つのプラグインは、両方を新しい版にする。このプラグインだけを新しくすると、markdown の画像が見えなくなる。
 - URL の画像は、`stdpath("cache")` の下の `image-preview` に保存する。保存したファイルは消さない。markdown-style.nvim と使うと、markdown のファイルを開いたときに、その中の URL に接続する。接続先は、markdown を書いた人が決める。同時に動く `curl` は 4 つまでで、ほかの URL は待つ。画像を持つバッファがすべて手放すと、その URL の取得は止まる。
 - `curl` は、使う人の `.curlrc` を読まない。proxy は、`http_proxy` などの環境変数で渡す。
@@ -47,7 +47,9 @@ require("image_preview").setup()
 - `hold(src, buf)` で、絶対パスか URL の画像をバッファに持たせる。
 - `lines(img, width, height)` の行を、自分の extmark の `virt_lines` に置く。
 - User autocmd `ImagePreviewChanged` で、`data.src` の画像を置き直す。
+- `error(img)` で、GUI が画像を読めなかった理由を読む。
 - セルを消してから、`release(img, buf)` で手放す。
+- 関数を足しても、`api` は 1 のままである。`error` のように後から足した関数は、あるかを確かめてから呼ぶ。
 
 形と規則は、[design.md の API](docs/design.md#api) にある。
 
@@ -59,7 +61,7 @@ nvim と python3 があれば、次のコマンドで全部のシナリオを動
 python3 tests/run.py
 ```
 
-シナリオの名前を渡すと、そのシナリオだけを動かす。`--show` を付けると、各手順の後の画面を表示する。テストは、GUI の代わりに、画像の load に返事をする偽の GUI を UI として attach する。API の使い手の代わりに、小さな使い手を読み込む。nvim は `--clean -n -i NONE` で起動し、終われば止める。URL の画像のテストは、`127.0.0.1` の HTTP のサーバーと `curl` を使う。
+シナリオの名前を渡すと、そのシナリオだけを動かす。`--show` を付けると、各手順の後の画面を表示する。テストは、GUI の代わりに、画像の load に返事をする偽の GUI を UI として attach する。API の使い手の代わりに、小さな使い手を読み込む。nvim は `--clean -n -i NONE` で起動し、終われば止める。URL の画像のテストは、`127.0.0.1` の HTTP のサーバーと `curl` を使う。`zip` のシナリオは、`zip` と `unzip` を使う。
 
 ## 文書
 

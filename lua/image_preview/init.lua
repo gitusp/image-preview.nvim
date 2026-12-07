@@ -6,7 +6,8 @@ local started = false
 
 -- The version of the API below: 1 once setup started, with nvim__ns_set and a GUI that follows the
 -- contract, else nil. It also tells that this plugin places no markdown image: markdown-style.nvim
--- places them, and only when this is 1 (design.md API).
+-- places them, and only when this is 1 (design.md API). A new function keeps the version, and its
+-- users check that it is there. The version changes only when a function's meaning does (D9).
 ---@type integer?
 M.api = nil
 
@@ -21,8 +22,9 @@ function M.setup(opts)
 	if not vim.api.nvim__ns_set or not require("image_preview.contract").find() then
 		return
 	end
-	require("image_preview.layout").start()
+	require("image_preview.images").start()
 	M.api = 1
+	require("image_preview.layout").start()
 end
 
 -- The API for plugins that place images in their own virt_lines (design.md API). Call it only when
@@ -60,6 +62,15 @@ end
 ---@return boolean
 function M.loaded(img)
 	return require("image_preview.images").in_gui(img)
+end
+
+-- Why the GUI could not read the image, from its reply to the last load. Nil before the first
+-- reply, after a reply that read it, and for a URL whose fetch failed. Each reply fires User
+-- ImagePreviewChanged. Added after api 1: check that it is there.
+---@param img image_preview.Image
+---@return string?
+function M.error(img)
+	return img.error
 end
 
 -- The cells of the image as virt_lines: the widest placement within `width` × `height` cells, at

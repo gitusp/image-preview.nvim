@@ -49,6 +49,7 @@ neovim-gui で、画像を nvim の窓の中に見たい。neovim-gui の issue 
 - GUI は、このプラグインを読み込まない。
 - 2 回目からの `setup` は、何もしない。
 - `setup` は、オプションを持たない。
+- `setup` は、約束を確かめられたら、API の土台を作る。印のハイライトのグループと、GUI の返事、セルの大きさ、`FocusGained` の autocmd である。画像のファイルのバッファがなくても、API の使い手に要る。その後で、`api` を 1 にし、[画像のファイルを開く](#画像のファイルを開く) 部分を始める。
 
 ## 約束を確かめる
 
@@ -70,10 +71,13 @@ neovim-gui で、画像を nvim の窓の中に見たい。neovim-gui の issue 
 `setup` は、次のパターンの `BufReadCmd` を作る ([D2](#d2-画像のファイルは空の行-1-つの下に描く))。
 
 ```
-*.png,*.jpg,*.jpeg,*.gif,*.heic,*.heif,*.webp,*.tif,*.tiff,*.avif
+/*.png,/*.jpg,/*.jpeg,/*.gif,/*.heic,/*.heif,/*.webp,/*.tif,/*.tiff,/*.avif
 ```
 
 - 形式は、neovim-gui の D59 で、ImageIO が読めると確かめたものである。拡張子の大文字と小文字は、'fileignorecase' に従う。macOS の nvim では、既定で区別しない。
+- パターンが `/` で始まるので、名前が絶対パスのバッファだけを扱う。`hold` は、ほかのパスを受け取らないからである ([D11](#d11-画像のファイルのバッファは公開の-api-だけで置く))。
+- zip.vim は、zip の中のファイルを、`zipfile:///x.zip::a.png` のような名前で開く。パターンが `*.png` なら、この名前でも `BufReadCmd` が起きる。`/*.png` なら起きず、zip.vim だけが読む。nvim 0.12.7 で、2026-12-07 に、1 回ずつ確かめた。
+- 画像のファイルのバッファは、公開の [API](#api) だけで画像を置く。API のほかの使い手と同じく、`hold`、`lines`、`error`、`release` を呼び、`ImagePreviewChanged` で置き直す ([D11](#d11-画像のファイルのバッファは公開の-api-だけで置く))。
 - `BufReadCmd` は、ファイルを読まない。バッファを、空の行 1 つにする。
 - バッファの 'buftype' を `nowrite`、'swapfile' を off、'undolevels' を -1、'modifiable' を off にする。'modified' は off に戻す。
 - 'buftype' が `nowrite` なので、`:w` は E382 で失敗する。空の行を、画像のファイルに書くことはない。
@@ -82,7 +86,7 @@ neovim-gui で、画像を nvim の窓の中に見たい。neovim-gui の issue 
 - 画像は、行 0 の下に置く。各窓のビューに、行 0 の 0 列の extmark を 1 つ置く ([置き場所](#置き場所))。
 - 返事の前と、GUI が読めなかったときは、セルを置かない。
 - ファイルがなければ、空のバッファのまま、何も置かない。
-- GUI が読めなければ、行 0 に、返事の `error` を書く。改行は空白にする。後で読めたら、行 0 を空に戻す。API で持った画像の `error` は、どこにも書かない。
+- GUI が読めなければ、行 0 に、返事の `error` を書く。改行は空白にする。後で読めたら、行 0 を空に戻す。API の使い手のバッファには、`error` を書かない。使い手は、[API](#api) の `error` で読む。
 - 行 0 は、`nvim_buf_set_text` で書き換える。行 0 の extmark は、行 0 に残る。1 行のバッファの行 0 を `nvim_buf_set_lines` で書き換えると、(0, 0) の extmark は、バッファにない行 1 に動いた。nvim 0.12.7 で、2026-12-07 に、1 回ずつ確かめた。
 - `error` は、画像が覚える。API で持った画像のファイルを GUI が読めなかった後に、そのファイルを開くと、load し直さず、行 0 に、覚えた `error` を書く。
 - `:e` で開き直すと、nvim は `BufUnload` の後に `BufReadCmd` を起こす。プラグインは、`BufUnload` で画像を手放し、`BufReadCmd` で新しい `id` で読み直す。nvim 0.12.7 で、この順を確かめた。1 回である。
@@ -103,6 +107,7 @@ if ip.api == 1 then
 	local img = ip.hold(src, buf)
 	local lines = ip.lines(img, width, height)
 	local keep = ip.loaded(img)
+	local why = ip.error and ip.error(img)
 	ip.release(img, buf)
 end
 ```
@@ -114,11 +119,14 @@ end
 | `release(img, buf)` | `buf` が画像を手放す。持つバッファがなくなれば、取得を止め、GUI に unload させる |
 | `loaded(img)` | GUI が画像を持つか、読み込み中なら真である |
 | `lines(img, width, height)` | `width` 列、`height` 行の枠に収まる、最も広い置き場所の `virt_lines` である。`#lines` は R である。GUI が画像を持たないときと、`width` が 1 より小さいときは nil である |
+| `error(img)` | GUI が、最後の load の返事で、画像を読めなかった理由である。返事の `error` の文字列で、改行もそのまま返す。返事に `error` も正の大きさもなければ、`no size in the reply` である。最初の返事の前と、読めた返事の後は nil である。`api` が 1 になった後に足した関数である |
 | User autocmd `ImagePreviewChanged` | 画像のセルが変わったときに起きる。`data.src` は、`hold` に渡した `src` である |
 
 `api` は、次のように読む。
 
 - 使い手は、`api` が 1 のときだけ、ほかの関数を呼ぶ。
+- 関数を足しても、`api` は 1 のままである。後から足した関数は、使い手が、あるかを確かめてから呼ぶ。今は、`error` がこれに当たる ([D9](#d9-api-に関数を足してもapi-は-1-のままにする))。
+- `api` を変えるのは、今ある関数の意味が変わるときだけである。
 - `api` のない古い版でも、`api` は nil と読める。古い版は、markdown の画像を自分で置く。markdown-style.nvim は、`api` が 1 のときだけ画像を置く。そのため、2 つのプラグインのどの版を組み合わせても、markdown の画像を置くのは、多くても片方である。
 - 出す順は、markdown-style.nvim の [#72](https://github.com/gitusp/markdown-style.nvim/issues/72) が先で、このリポジトリの [#6](https://github.com/gitusp/image-preview.nvim/issues/6) が後である。新しいこのプラグインと古い markdown-style.nvim の組では、markdown の画像が見えなくなる。使う人は、両方を更新する。
 
@@ -202,17 +210,18 @@ R = ceil(drawn × height / width / cell_height)
 - ビューは、画像のファイルのバッファを出す窓にだけ作る。
 - 窓が別のバッファを出したら、前のバッファから、そのビューの extmark を消す。
 - 窓を閉じたら、ビューの extmark を消す。
-- ビューは、置いた extmark と、置いたときの画像の `id`、C、R を覚える。置き直すとき、これが同じなら、extmark を変えない。nvim に描き直させないためである。
+- ビューは、置いた extmark を覚える。置き直すときは、`lines` が返れば、その extmark に置く。nil なら、extmark を消す。
 - `virt_lines_overflow` と `virt_lines_leftcol` は、既定のままにする。
 
 ## 置き直す時機
 
-この表は、画像のファイルのバッファの画像を置き直す時機である。API の使い手の画像は、使い手が置き直す。
+この表は、画像のファイルのバッファの画像を置き直す時機である。画像のファイルのバッファは、API の使い手として、`ImagePreviewChanged` で置き直す。ほかの API の使い手の画像は、その使い手が置き直す。
 
 | 変わったもの | 時機 | 置き直すもの |
 |---|---|---|
-| 返事 | User autocmd `NeovimGuiImage` | その画像のファイルのバッファを出すすべての窓。`ImagePreviewChanged` も起こす |
-| セルの大きさ | GUI のチャンネルの `ChanInfo` | GUI が持つすべての画像。画像ごとに `ImagePreviewChanged` も起こす |
+| 返事 | User autocmd `NeovimGuiImage` | その画像。`ImagePreviewChanged` を起こす |
+| セルの大きさ | GUI のチャンネルの `ChanInfo` | GUI が持つすべての画像。画像ごとに `ImagePreviewChanged` を起こす |
+| 画像のセル | User autocmd `ImagePreviewChanged` | 名前を正規化したパスが `data.src` の、画像のファイルのバッファを出すすべての窓。行 0 も書き直す |
 | 窓の文字の幅と高さ | `WinResized`、`VimResized`、`OptionSet` | 幅か高さが、置いたときと違う窓 |
 | イベントのない窓の大きさ | decoration provider の `on_end` | 今のタブページの窓のうち、幅か高さが置いたときと違う窓 |
 | 窓が出すバッファ | `WinNew`、`BufWinEnter` | その窓 |
@@ -308,7 +317,7 @@ curl --disable --globoff --silent --show-error --fail --location --max-redirs 5
 |---|---|---|
 | R1.1 | プラグインは、使う人が init.lua で `setup` を呼んだときだけ動く。GUI はプラグインを読み込まない。 | M |
 | R1.2 | `setup` のときに、`vim.api.nvim__ns_set` がないか、`neovim_gui_image` が `"1"` で、セルの大きさの読める UI がなければ、プラグインは何もしない。`api` は nil である。画像のファイルは、nvim がそのまま読む。 | G |
-| R2.1 | 約束の UI があれば、[画像のファイルを開く](#画像のファイルを開く) のパターンのファイルを開くと、空の行 1 つのバッファの、行 0 の下に画像が置かれる。バッファは変えられず、`:w` は失敗する。GUI が読めなければ、行 0 に GUI の `error` が書かれる。 | G |
+| R2.1 | 約束の UI があれば、[画像のファイルを開く](#画像のファイルを開く) のパターンのファイルを開くと、空の行 1 つのバッファの、行 0 の下に画像が置かれる。バッファは変えられず、`:w` は失敗する。GUI が読めなければ、行 0 に GUI の `error` が書かれる。名前が `/` で始まらないバッファには、何もしない。 | G |
 | R2.3 | 置き場所の幅と高さは、[置き場所](#置き場所) の式で、枠から決まる。各セルの文字列は、画像の `id`、置き場所の中の行と列、置き場所の幅を表す。画像のファイルは、窓ごとに、その窓の幅と高さで置かれる。 | G |
 | R2.4 | どの `flush` でも、画像のセルの `id` は、GUI が読み終えて返事をした `id` である。API の使い手が `ImagePreviewChanged` の中で置き直せば、使い手のセルも同じである。 | G |
 | R3.1 | GUI のチャンネルの `ChanInfo` の後、画像のファイルの画像は、新しいセルの大きさで置き直される。API の使い手には、GUI が持つ画像ごとに `ImagePreviewChanged` が起き、`lines` は新しいセルの大きさの行を返す。 | G |
@@ -319,7 +328,7 @@ curl --disable --globoff --silent --show-error --fail --location --max-redirs 5
 | R4.3 | ファイルが変わったら、新しい `id` で load される。返事までは古い画像が残り、返事の後に置き直され、その後で古い `id` が unload される。 | G |
 | R5.1 | URL の画像は、`curl` でキャッシュのディレクトリに保存され、そのパスが load される。取れなければ、置かれない。1 つの nvim の中では、取れた URL を取り直さない。同時に動く `curl` は 4 つまでである。画像を持つバッファがなくなれば、その URL の取得は止まり、何も保存されない。 | G |
 | R5.2 | どの画像も、GUI の読める形式なら、neovim-gui の上で描かれる。 | M |
-| R6.1 | `setup` が約束を確かめられたら、`api` は 1 である。`hold` は、絶対パスか、`http` か `https` の URL の画像を返し、ほかの `src` では error を投げる。`lines` は、返事の後に、枠に収まる置き場所の `virt_lines` を返し、GUI が画像を持たないときと、枠の幅が 1 より小さいときは nil を返す。`loaded` は、GUI が画像を持つか読み込み中のときに真である。画像のセルが変わると、古い `id` の unload の前に、`data.src` が `hold` の `src` の User autocmd `ImagePreviewChanged` が起きる。 | G |
+| R6.1 | `setup` が約束を確かめられたら、`api` は 1 である。`hold` は、絶対パスか、`http` か `https` の URL の画像を返し、ほかの `src` では error を投げる。`lines` は、返事の後に、枠に収まる置き場所の `virt_lines` を返し、GUI が画像を持たないときと、枠の幅が 1 より小さいときは nil を返す。`loaded` は、GUI が画像を持つか読み込み中のときに真である。`error` は、GUI が最後の返事で読めなかった理由を返し、最初の返事の前と、読めた返事の後は nil を返す。画像のセルが変わると、古い `id` の unload の前に、`data.src` が `hold` の `src` の User autocmd `ImagePreviewChanged` が起きる。 | G |
 
 R2.2 と R3.3 は、markdown の画像の要件だった。markdown-style.nvim に移した ([D1](#d1-markdown-の画像はmarkdown-stylenvim-が見つけて置く))。
 
@@ -510,6 +519,52 @@ R を減らすには、C を減らす。
 - このプラグインの `BufUnload` は、画像のファイルのバッファだけを扱う。
 - 使い手が手放さなければ、GUI は画像を持ち続ける。
 
+### D9 API に関数を足しても、api は 1 のままにする
+
+[issue #8](https://github.com/gitusp/image-preview.nvim/issues/8) で、API に `error` を足した。そのときに、`api` を 2 に上げるかを考えた。
+
+上げないことにした。
+
+- markdown-style.nvim は、`api` が 1 のときだけ、markdown の画像を置く (`lua/markdown_style/image.lua` の `M.api`)。`api` を 2 に上げると、マージ済みの markdown-style.nvim は、markdown の画像を置かなくなる。
+- 関数を足しても、今ある関数の使い方は変わらない。前からの使い手は、そのまま動く。
+- 足した関数を使う使い手は、`ip.error ~= nil` のように、その関数があるかを確かめる。関数のない古い版と組めば、その関数なしで動く。
+- `api` を変えるのは、今ある関数の意味が変わるときだけである。そのときは、前からの使い手が、新しい版を API のない版と同じに扱う。
+- markdown-style.nvim の [#52](https://github.com/gitusp/markdown-style.nvim/issues/52) で足す大きさの API も、この決まりに従う。
+
+### D10 GUI が読めなかった理由は、error(img) で読む
+
+issue #8 の案は、関数 `error(img)` と、`lines` の 2 つ目の戻り値だった。`error(img)` を選んだ。
+
+- 理由は、画像のものである。枠には依らない。`lines` は、GUI が画像を持たないときと、枠の幅が 1 より小さいときにも nil を返す。2 つ目の戻り値にすると、理由を読むだけのために、枠を渡すことになる。
+- `loaded(img)` と同じく、画像を受け取る関数である。
+- 返すのは、返事の `error` の文字列のままである。返事に `error` も正の大きさもないときは、このプラグインの `no size in the reply` を返す。画像のファイルのバッファは、行 0 に書くときに、改行を空白にする。どう見せるかは、書く側が決める。
+- 理由が変わるのは、返事が届いたときだけである。返事が届くと、いつも `ImagePreviewChanged` が起きる。使い手は、その中で読み直す。
+- URL の取得に失敗したときは、nil である。GUI は、その画像を読んでいない。`loaded` も偽である。
+
+### D11 画像のファイルのバッファは、公開の API だけで置く
+
+[#7](https://github.com/gitusp/image-preview.nvim/pull/7) の後の `layout.lua` は、API の土台と、画像のファイルのバッファの部分を持っていた。画像のファイルのバッファの部分は、公開の API を通らず、中のモジュールを使っていた。issue #8 で、土台を `images.lua` の `start` に移して `setup` から呼び、画像のファイルのバッファを API の使い手にした。
+
+- API で足りることを、このリポジトリの中で示せる。ほかの使い手は、markdown-style.nvim だけである。
+- 返事とセルの大きさの変更を知らせる道は、`ImagePreviewChanged` の 1 つになった。中の hook の `images.on_change` を消した。
+- 別のプラグインに分けたくなったら、`layout.lua` を動かせば済む。`layout.lua` は、`require("image_preview")` だけを使う。
+
+別のリポジトリには、分けなかった。
+
+- 画像のファイルのバッファは、`BufReadCmd` で開き、'buftype' を `nowrite` にする。そのバッファは、このプラグインだけが持つ。[#6](https://github.com/gitusp/image-preview.nvim/issues/6) の動機だった、1 つのバッファの縦の並びの取り合いは起きない。
+- 分けると、リポジトリと、テストの道具と、固定するコミットが、1 組ずつ増える。PNG を開くだけで、プラグインが 2 つ要る。
+
+公開の `hold` に替えると、名前が `/` で始まらないバッファで、error が投げられる。中の `hold` は、そういう名前も受け取っていた。
+
+- zip.vim の `zipfile://` の名前で、`*.png` の `BufReadCmd` が起きることを確かめた ([画像のファイルを開く](#画像のファイルを開く))。前の版では、zip.vim が読んだ中身を空の行で上書きし、'buftype' を `nowrite` にしていた。ファイルがないので、画像は置かれなかった。2026-12-07 に、テストの道具の順で、1 回確かめた。
+- パターンを `/*.png` にした。名前が `/` で始まらないバッファは、このプラグインがないときと同じく、nvim とほかのプラグインが読む。zip の中の PNG は、zip.vim が読んだ中身の文字が見える。
+- 中の `hold` を呼んで、前の動きを残すことはしなかった。画像は置かれず、zip.vim の読んだ中身を消すだけだからである。
+
+画像のファイルのバッファのビューは、置いた `id`、C、R を覚えない。前は、これが同じなら extmark を変えず、nvim に描き直させなかった。使い手は `id` を読めないので、この比べをやめ、置き直すたびに `lines` を置く。比べをやめても、前からの 25 個のシナリオで、各手順の後の画面は、前の版と同じだった。2026-12-07 に、2 回確かめた。nvim は、前の画面と比べて変わったセルだけを GUI に送るので、同じ行を置き直しても、GUI には何も届かないと考える。
+
+- `flush` の数も、`curl` の速さで変わる `cancel` と `queue` のほかは、前の版と同じだった。ただし、全部のシナリオを 5 回動かすと、1 回だけ、`wide` の `flush` が 8 から 7 に減った。`wide` だけを 24 回動かすと、どれも 8 だった。前の版の `wide` は、27 回とも 8 だった。
+- 比べをやめると、extmark を置く回数は増える。`flush` が減ったのは、時機の揺れと考える。どの `flush` も、監査を通った。
+
 ## テスト
 
 ### 自動のテスト
@@ -608,6 +663,7 @@ images = [{ file = "a.png", row = 1, col = 0, cols = 40, rows = 12 }]
 | `file` | 144 DPI の 560 × 336 の PNG を開く。行 0 の下に 40 × 12 で置かれる。バッファは空の行 1 つで、変えられず、`:w` は E382 で失敗する | R2.1, R2.3 |
 | `upper` | 大文字の拡張子 `B.PNG` も開く | R2.1 |
 | `missing` | ないファイルと、PNG でないファイルを開く。何も置かれない。読めないファイルでは、行 0 に GUI の `error` が書かれる | R2.1 |
+| `zip` | zip.vim で開いた zip の中の PNG は、名前が `/` で始まらないので、画像のファイルのバッファにしない。zip.vim が読み、load はしない | R2.1 |
 | `wide` | 窓より広い画像は、窓の文字の幅で置かれる。'number' を入れ、窓の幅を変えると、C と R が変わる | R2.3, R3.2 |
 | `signcolumn` | 'signcolumn' が `auto` の窓で、sign を置くと、同じ `flush` から C が減る | R3.2 |
 | `cellsize` | `client_info` でセルの大きさを変えると、置き直される。ほかのチャンネルの `ChanInfo` と、読めない値では置き直さない | R3.1 |
@@ -618,6 +674,7 @@ images = [{ file = "a.png", row = 1, col = 0, cols = 40, rows = 12 }]
 | `release` | 画像のファイルを `:e` で開き直すと、新しい `id` で読む。隠れた画像のファイルのバッファは、画像を持ち続ける。API の使い手が同じ画像を持っても、読み直さない。画像のファイルのバッファを消しても、使い手が持つ間は unload されず、使い手が手放すと unload される | R4.1, R4.2 |
 | `src` | `hold` は、絶対パスを受け取る。相対パスの `a.png` と `./a.png`、`data:` の `src` は error になり、load も要求もしない。`api` は 1 である | R6.1 |
 | `event` | 使い手は、User autocmd `ImagePreviewChanged` で置き直す。`data.src` は `hold` の `src` である。ファイルを書き換えると、返事までは古い `id` のセルが残り、返事の後に知らせてから、古い `id` を unload する。セルの大きさを変えたときと、ファイルを消したときも知らせる。ファイルを消した後、`loaded` は偽である | R2.4, R3.1, R4.3, R6.1 |
+| `error` | API で持った画像を GUI が読めないと、`error` は GUI の `error` を返す。返事の前は nil である。ファイルを PNG に書き換えて `FocusGained` を送ると、返事までは前の理由のままで、返事の後は nil になる | R6.1 |
 | `url` | API で持った HTTP の URL の画像が、キャッシュのディレクトリに保存され、置かれる。404 の URL には置かない。手放してからまた持つと、取れた URL は取り直さず、取れなかった URL はもう一度取る | R5.1 |
 | `recover` | 読めなかった画像のファイルを PNG に書き換え、`FocusGained` を送る。行 0 が空に戻り、画像が置かれる | R2.1, R4.3 |
 | `failed` | API で持った画像のファイルを GUI が読めなかった後に、そのファイルを開く。load し直さず、行 0 に GUI の `error` が書かれる | R2.1 |
@@ -631,7 +688,7 @@ images = [{ file = "a.png", row = 1, col = 0, cols = 40, rows = 12 }]
 | `nocell` | セルの大きさが `"0"` か、ないなら、何もしない。`api` は nil である | R1.2 |
 | `nsset` | `before` で `vim.api.nvim__ns_set` を消すと、何もしない。`api` は nil である | R1.2 |
 
-2026-12-07 に、`python3 tests/run.py` で、25 個のシナリオがすべて通った。nvim 0.12.7 と curl 8.7.1 で、1 回である。
+2026-12-07 に、`python3 tests/run.py` で、27 個のシナリオがすべて通った。nvim 0.12.7 と curl 8.7.1 で、1 回である。
 
 ### 手動で確認すること
 
@@ -646,4 +703,4 @@ neovim-gui で、init.lua から `setup` を呼ぶ。neovim-gui の `docs/testin
 
 - 保存した URL の画像のファイルを、いつ消すか。
 - `setup` の後に attach した GUI を見るか。
-- GUI の `error` を、API で使い手に渡すか。今は、画像のファイルのバッファだけが、行 0 に書く。
+- URL の取得に失敗した理由を、API で使い手に渡すか。今は、`error` は nil で、`loaded` は偽である。
