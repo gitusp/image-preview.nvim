@@ -303,12 +303,14 @@ end
 ---@param img image_preview.Image
 local function set_row(buf, img)
 	local text = img.error and img.error:gsub("\n", " ") or ""
-	if api.nvim_buf_get_lines(buf, 0, -1, false)[1] == text and api.nvim_buf_line_count(buf) == 1 then
+	local old = api.nvim_buf_get_lines(buf, 0, -1, false)
+	if #old == 1 and old[1] == text then
 		return
 	end
 	local bo = vim.bo[buf]
 	bo.modifiable = true
-	api.nvim_buf_set_lines(buf, 0, -1, false, { text })
+	-- nvim_buf_set_lines would delete the row's marks, the anchor among them.
+	api.nvim_buf_set_text(buf, 0, 0, #old - 1, #old[#old], { text })
 	bo.modifiable = false
 	bo.modified = false
 end

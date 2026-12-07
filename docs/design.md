@@ -95,6 +95,7 @@ neovim-gui で、画像を nvim の窓の中に見たい。neovim-gui の issue 
 - 行 0 の画像を、そのファイルにする。パスは、バッファの名前である。
 - ファイルがなければ、空のバッファのまま、何も置かない。
 - GUI が読めなければ、行 0 に、返事の `error` を書く。改行は空白にする。後で読めたら、行 0 を空に戻す。markdown の中の画像では、どこにも書かない。
+- 行 0 は、`nvim_buf_set_text` で書き換える。`nvim_buf_set_lines` は、行 0 の錨の extmark を消す。消すと、後で読めた画像を置く行がなくなる。nvim 0.12.7 で、2026-12-07 に確かめた。
 - `error` は、画像が覚える。markdown の中で読めなかった画像のファイルを後で開くと、load し直さず、行 0 に、覚えた `error` を書く。
 - `:e` で開き直すと、nvim は `BufUnload` の後に `BufReadCmd` を起こす。プラグインは、`BufUnload` で画像を手放し、`BufReadCmd` で新しい `id` で読み直す。nvim 0.12.7 で、この順を確かめた。1 回である。
 
@@ -466,6 +467,7 @@ images = [{ file = "a.png", row = 1, col = 0, cols = 40, rows = 12 }]
 | `release` | 画像を参照するバッファをすべて消すと、すべての画像が unload される。画像のファイルを `:e` で開き直すと、新しい `id` で読む | R4.2 |
 | `url` | HTTP の URL の画像が、キャッシュのディレクトリに保存され、置かれる。404 の URL には置かない。insert モードで打った途中の URL は取らない。バッファを開き直すと、取れた URL は取り直さず、取れなかった URL はもう一度取る | R5.1 |
 | `saveas` | markdown を別のディレクトリに `:saveas` すると、相対パスの画像を、新しいディレクトリのファイルで置き直す | R2.2 |
+| `recover` | 読めなかった画像のファイルを PNG に書き換え、`FocusGained` を送る。行 0 が空に戻り、画像が置かれる | R2.1, R4.3 |
 | `failed` | markdown の中で読めなかった画像のファイルを、後で開く。load し直さず、行 0 に GUI の `error` が書かれる | R2.1 |
 | `curl` | HOME の `.curlrc` が足す URL を、`curl` は取らない。`[1-2]` を含む URL は、広げずに 1 回だけ取り、置く | R5.1 |
 | `colorscheme` | `:colorscheme blue` の後と、`:hi clear` の後の `ColorScheme` でも、画像のセルは印を持つ | R3.4 |
