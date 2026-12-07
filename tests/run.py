@@ -376,19 +376,39 @@ def write_files(directory, files, server):
 
 class Server:
     """An HTTP server on 127.0.0.1 for the files under a directory. It keeps the paths it was asked
-    for."""
+    for as they arrive, and the most requests in flight at once. With stall, it holds every response
+    until serve is set."""
 
-    def __init__(self, directory):
+    def __init__(self, directory, stall=False):
         directory.mkdir(parents=True, exist_ok=True)
         self.requests = []
-        requests = self.requests
+        self.concurrent = 0
+        self.serve = threading.Event()
+        if not stall:
+            self.serve.set()
+        server = self
+        lock = threading.Lock()
+        in_flight = 0
 
         class Quiet(http.server.SimpleHTTPRequestHandler):
             def log_message(self, *args):
                 pass
 
-            def log_request(self, *args):
-                requests.append(self.path)
+            def do_GET(self):
+                nonlocal in_flight
+                with lock:
+                    server.requests.append(self.path)
+                    in_flight += 1
+                    server.concurrent = max(server.concurrent, in_flight)
+                try:
+                    server.serve.wait()
+                    super().do_GET()
+                except ConnectionError:
+                    # A curl that the plugin killed hung up.
+                    pass
+                finally:
+                    with lock:
+                        in_flight -= 1
 
         self.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(directory)))
         self.url = f"http://127.0.0.1:{self.httpd.server_address[1]}"
@@ -396,6 +416,8 @@ class Server:
         self.thread.start()
 
     def close(self):
+        # No handler stays blocked.
+        self.serve.set()
         self.httpd.shutdown()
         self.httpd.server_close()
 
@@ -623,6 +645,8 @@ def check_probe(probe, gui, nv, server):
     errors = []
     if "requests" in probe and sorted(server.requests) != sorted(probe["requests"]):
         errors.append(f"requests {sorted(server.requests)}, probe {sorted(probe['requests'])}")
+    if "concurrent" in probe and server.concurrent != probe["concurrent"]:
+        errors.append(f"{server.concurrent} requests at once, probe {probe['concurrent']}")
     if "images" in probe:
         got = gui.images()
         want = sorted(probe["images"], key=lambda i: (i["row"], i["col"]))
@@ -669,7 +693,7 @@ local top = vim.fn.win_screenpos(win)[1] - 1
 return { errmsg = errmsg, window = { top, top + vim.api.nvim_win_get_height(win) } }
 """
 
-STEP_KINDS = ("input", "command", "lua", "resize", "client_info", "focus", "release", "write", "wait", "requests")
+STEP_KINDS = ("input", "command", "lua", "resize", "client_info", "focus", "release", "write", "wait", "requests", "serve")
 
 
 def run_step(step, nv, gui, directory, server):
@@ -710,6 +734,9 @@ def run_step(step, nv, gui, directory, server):
                 raise Timeout(f"the server had {len(server.requests)} requests, not {value}, after {TIMEOUT}s")
             time.sleep(0.05)
         nv.call("nvim_eval", "0")
+    elif kind == "serve":
+        server.serve.set()
+        nv.call("nvim_eval", "0")
 
 
 def run_scenario(path, shown=None):
@@ -722,7 +749,7 @@ def run_scenario(path, shown=None):
     gui = Gui(None, sc.get("hold", False))
     with Nvim(gui.message) as nv:
         gui.nv, gui.dir = nv, nv.dir
-        server = Server(nv.dir / "www")
+        server = Server(nv.dir / "www", sc.get("stall", False))
         step = 0
 
         def check(step):
