@@ -1,0 +1,93 @@
+description = "API の使い手のバッファを、どの窓も出さなくなると、画像は unload される。窓に戻ると、新しい id で load される。返事までは、覚えた大きさの置き場所が残り、下の文字は動かない。同じバッファを出す窓か、同じ画像を持つバッファを出すほかのタブページがある間は、unload されない"
+requirements = ["R2.4", "R4.4"]
+size = [60, 20]
+open = "note.txt"
+hold = true
+
+[files]
+"a.png" = { png = [70, 28] }
+"note.txt" = "note\nbelow\n"
+
+[[step]]
+lua = "consumer.hold('{dir}/a.png')"
+
+[[step]]
+release = true
+
+[[step]]
+command = "split"
+
+[[step]]
+command = "close"
+
+[[step]]
+command = "tabedit a.png"
+
+# タブページ 1 の窓は、note.txt を出したままである。
+[[step]]
+command = "enew"
+
+[[step]]
+command = "tabclose"
+
+[[step]]
+command = "enew"
+
+[[step]]
+command = "buffer note.txt"
+
+[[step]]
+release = true
+
+[[probe]]
+step = 2
+images = [{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 }]
+row = 3
+screen = "below"
+
+[[probe]]
+step = 4
+images = [{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 }]
+loads = 1
+unloads = []
+
+[[probe]]
+step = 6
+held = ["a.png"]
+loads = 1
+unloads = []
+
+[[probe]]
+step = 7
+images = [{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 }]
+unloads = []
+
+# どの窓も、a.png を持つバッファを出さない。セルは変わらないので、知らせない。
+[[probe]]
+step = 8
+held = []
+marked = 0
+unloads = [0]
+lua = "return consumer.events"
+equals = ["{dir}/a.png"]
+
+# 返事までは、unload した id 0 のセルが、同じ大きさで残る。
+[[probe]]
+step = 9
+images = [{ row = 1, col = 0, cols = 10, rows = 2 }]
+row = 3
+screen = "below"
+held = []
+ids = [0, 1]
+lua = "return { require('image_preview').loaded(consumer.imgs[1]), consumer.events }"
+equals = [true, ["{dir}/a.png"]]
+
+# id 0 は、もう unload しない。
+[[probe]]
+step = 10
+images = [{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 }]
+row = 3
+screen = "below"
+unloads = [0]
+lua = "return consumer.events"
+equals = ["{dir}/a.png", "{dir}/a.png"]

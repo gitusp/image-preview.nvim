@@ -1,0 +1,43 @@
+description = "読み込み中の画像を持つバッファを、どの窓も出さなくなると、返事を待たずに unload される。窓に戻ると、新しい id で load される"
+requirements = ["R4.4"]
+size = [60, 20]
+open = "note.txt"
+hold = true
+
+[files]
+"a.png" = { png = [70, 28] }
+"note.txt" = "note\nbelow\n"
+
+[[step]]
+lua = "consumer.hold('{dir}/a.png')"
+
+[[step]]
+command = "enew"
+
+[[step]]
+command = "buffer note.txt"
+
+[[step]]
+release = true
+
+[[probe]]
+step = 1
+ids = [0]
+marked = 0
+
+[[probe]]
+step = 2
+loads = 1
+unloads = [0]
+
+[[probe]]
+step = 3
+ids = [0, 1]
+marked = 0
+
+[[probe]]
+step = 4
+images = [{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 }]
+unloads = [0]
+lua = "return consumer.events"
+equals = ["{dir}/a.png"]

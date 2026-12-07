@@ -9,8 +9,9 @@ open = "a.png"
 [[step]]
 command = "edit"
 
+# 右の窓は、画像のファイルを出したままである。
 [[step]]
-command = "enew"
+command = "vsplit | enew"
 
 [[step]]
 lua = "consumer.hold('{dir}/a.png')"
@@ -27,16 +28,18 @@ images = [{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 }]
 ids = [0, 1]
 unloads = [0]
 
-# 隠れたバッファも、画像を持つ。
 [[probe]]
 step = 2
-marked = 0
+images = [{ file = "a.png", row = 1, col = 31, cols = 10, rows = 2 }]
 held = ["a.png"]
 
 # 同じ画像なので、読み直さない。
 [[probe]]
 step = 3
-images = [{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 }]
+images = [
+	{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 },
+	{ file = "a.png", row = 1, col = 31, cols = 10, rows = 2 },
+]
 loads = 2
 
 [[probe]]
