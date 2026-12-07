@@ -88,9 +88,9 @@ function M.lines(img, width, height)
 	end
 end
 
--- The GUI's cell width and height in points, as it last reported them. A user turns a size in
--- points into columns and rows with them. When they change, User ImagePreviewChanged fires for
--- each image the GUI holds, and reads them new. Added after api 1: check that it is there.
+-- The GUI's cell width and height in points, as it last reported them. When they change, User
+-- ImagePreviewChanged fires for each image the GUI holds, and reads them new. Added after api 1:
+-- check that it is there.
 ---@return number width
 ---@return number height
 function M.cell_size()
