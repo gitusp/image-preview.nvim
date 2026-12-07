@@ -11,9 +11,7 @@ local started = false
 ---@type integer?
 M.api = nil
 
----@param opts table? No options yet.
-function M.setup(opts)
-	vim.validate("opts", opts, "table", true)
+function M.setup()
 	if started then
 		return
 	end
