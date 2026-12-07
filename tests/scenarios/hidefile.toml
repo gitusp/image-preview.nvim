@@ -1,0 +1,70 @@
+description = "画像のファイルのバッファを、どの窓も出さなくなると、画像は unload される。窓に戻ると、新しい id で load され、返事までは、覚えた大きさの置き場所が残る。同じバッファを出す窓がある間は、unload されない"
+requirements = ["R2.4", "R4.4"]
+size = [60, 20]
+open = "a.png"
+hold = true
+
+[files]
+"a.png" = { png = [70, 28] }
+
+[[step]]
+release = true
+
+[[step]]
+command = "split"
+
+[[step]]
+command = "close"
+
+[[step]]
+command = "tabnew"
+
+[[step]]
+command = "tabclose"
+
+[[step]]
+command = "enew"
+
+[[step]]
+command = "buffer a.png"
+
+[[step]]
+release = true
+
+[[probe]]
+step = 1
+images = [{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 }]
+ids = [0]
+
+[[probe]]
+step = 3
+images = [{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 }]
+loads = 1
+unloads = []
+
+[[probe]]
+step = 4
+held = ["a.png"]
+unloads = []
+
+[[probe]]
+step = 5
+images = [{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 }]
+unloads = []
+
+[[probe]]
+step = 6
+held = []
+marked = 0
+unloads = [0]
+
+[[probe]]
+step = 7
+images = [{ row = 1, col = 0, cols = 10, rows = 2 }]
+held = []
+ids = [0, 1]
+
+[[probe]]
+step = 8
+images = [{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 }]
+unloads = [0]

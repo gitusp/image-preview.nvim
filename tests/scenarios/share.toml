@@ -1,0 +1,61 @@
+description = "窓のバッファを、同じ画像を持つバッファに替えても、画像は unload されない。使い手のバッファから、その画像のファイルを :edit で開いたときも、markdown-style.nvim のように decoration provider の on_start で持つバッファに替えたときも同じである"
+requirements = ["R4.4"]
+size = [60, 20]
+open = "note.txt"
+
+[files]
+"a.png" = { png = [70, 28] }
+"note.txt" = "note\n"
+"other.txt" = "other\n"
+
+[[step]]
+lua = "consumer.hold('{dir}/a.png')"
+
+[[step]]
+command = "edit a.png"
+
+[[step]]
+command = "buffer note.txt"
+
+# other.txt は、窓に出たときに、on_start で a.png を持つ。
+[[step]]
+lua = '''
+local ip = require('image_preview')
+vim.b[vim.fn.bufadd('{dir}/other.txt')].src = '{dir}/a.png'
+vim.api.nvim_set_decoration_provider(vim.api.nvim_create_namespace('starter'), {
+	on_start = function()
+		for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+			local buf = vim.api.nvim_win_get_buf(win)
+			if vim.b[buf].src then
+				ip.hold(vim.b[buf].src, buf)
+			end
+		end
+	end,
+})
+'''
+
+[[step]]
+command = "buffer other.txt"
+
+[[probe]]
+step = 1
+ids = [0]
+
+[[probe]]
+step = 2
+images = [{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 }]
+loads = 1
+unloads = []
+
+[[probe]]
+step = 3
+images = [{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 }]
+loads = 1
+unloads = []
+
+[[probe]]
+step = 5
+held = ["a.png"]
+marked = 0
+loads = 1
+unloads = []

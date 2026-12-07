@@ -1,0 +1,38 @@
+description = "どの窓も出さないバッファの画像のファイルを消すと、窓に戻ったときに、セルが消え、ImagePreviewChanged が起きる。unload した id は、もう unload しない"
+requirements = ["R4.3", "R4.4"]
+size = [60, 20]
+open = "note.txt"
+
+[files]
+"a.png" = { png = [70, 28] }
+"note.txt" = "note\nbelow\n"
+
+[[step]]
+lua = "consumer.hold('{dir}/a.png')"
+
+[[step]]
+command = "enew"
+
+[[step]]
+write = { "a.png" = { delete = true } }
+
+[[step]]
+command = "buffer note.txt"
+
+[[probe]]
+step = 1
+images = [{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 }]
+
+[[probe]]
+step = 2
+unloads = [0]
+
+[[probe]]
+step = 4
+marked = 0
+row = 1
+screen = "below"
+loads = 1
+unloads = [0]
+lua = "return { require('image_preview').loaded(consumer.imgs[1]), consumer.events }"
+equals = [false, ["{dir}/a.png", "{dir}/a.png"]]

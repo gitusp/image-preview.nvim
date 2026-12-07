@@ -1,0 +1,37 @@
+description = "どの窓も出さないバッファで持った画像は、load しない。URL の画像は、取得を始める。窓がそのバッファを出すと、load する"
+requirements = ["R4.4", "R5.1"]
+size = [60, 20]
+open = "note.txt"
+
+[files]
+"a.png" = { png = [70, 28] }
+"www/r.png" = { png = [35, 14] }
+"note.txt" = "note\n"
+"other.txt" = "other\n"
+
+[[step]]
+lua = '''
+local ip = require('image_preview')
+local buf = vim.fn.bufadd('{dir}/other.txt')
+vim.fn.bufload(buf)
+unseen = { ip.hold('{dir}/a.png', buf), ip.hold('{server}/r.png', buf) }
+'''
+
+[[step]]
+wait = "vim.uv.fs_stat(vim.fs.joinpath(vim.fn.stdpath('cache'), 'image-preview', vim.fn.sha256('{server}/r.png'))) ~= nil"
+
+[[step]]
+command = "buffer other.txt"
+
+[[probe]]
+step = 2
+loads = 0
+requests = ["/r.png"]
+lua = "return vim.tbl_map(require('image_preview').loaded, unseen)"
+equals = [false, false]
+
+[[probe]]
+step = 3
+loads = 2
+lua = "return vim.tbl_map(require('image_preview').loaded, unseen)"
+equals = [true, true]
