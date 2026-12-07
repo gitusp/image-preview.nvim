@@ -1,0 +1,55 @@
+description = "待っている多くの URL の画像を手放しても、nvim は答え続ける"
+requirements = ["R5.1"]
+size = [60, 20]
+stall = true
+
+[files]
+"www/a.png" = { png = [7, 14] }
+
+[[step]]
+lua = '''
+local ip = require("image_preview")
+local buf = vim.api.nvim_get_current_buf()
+many = {}
+for i = 1, 100000 do
+	many[i] = ip.hold("{server}/a.png?" .. i, buf)
+end
+'''
+
+[[step]]
+requests = 4
+
+[[step]]
+lua = '''
+local last = vim.uv.hrtime()
+longest_stall_ns = 0
+ticker = vim.uv.new_timer()
+ticker:start(1, 1, function()
+	local now = vim.uv.hrtime()
+	longest_stall_ns = math.max(longest_stall_ns, now - last)
+	last = now
+end)
+local buf = vim.api.nvim_get_current_buf()
+for _, img in ipairs(many) do
+	require("image_preview").release(img, buf)
+end
+'''
+
+[[step]]
+serve = true
+
+# 新しい URL は、手放した URL の後ろに並ぶ。置かれたら、列は空である。
+[[step]]
+lua = "consumer.hold('{server}/a.png?new')"
+
+[[step]]
+wait = "consumer.placed == 1"
+
+[[probe]]
+step = 6
+lua = '''
+ticker:close()
+local ms = math.floor(longest_stall_ns / 1e6)
+return ms < 500 and "under 500 ms" or ("%d ms"):format(ms)
+'''
+equals = "under 500 ms"
