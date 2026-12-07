@@ -61,7 +61,7 @@ end
 ---@param img image_preview.Image
 ---@return boolean
 function M.loaded(img)
-	return require("image_preview.images").in_gui(img)
+	return img.shown ~= nil or img.pending ~= nil
 end
 
 -- Why the GUI could not read the image, from its reply to the last load. Nil before the first

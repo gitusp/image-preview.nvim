@@ -13,14 +13,12 @@ local M = {}
 
 ---@class image_preview.Image
 ---@field key string The absolute path, or the URL.
----@field url boolean
 ---@field path string? The file that the GUI reads: the key, or where the URL's image is saved. Nil
 ---until it is saved.
 ---@field stamp string? The file's stamp at the last load, nil when there was no file.
 ---@field shown image_preview.Shown? What the cells use.
 ---@field pending integer? The id of a load that the GUI has not answered.
 ---@field error string? The GUI's error for the last load, nil when the GUI read the file.
----@field fetch "running"|"failed"|nil Where the URL's fetch is, before the image is saved.
 ---@field holders table<integer, true> The buffers that hold the image.
 
 ---@type table<string, image_preview.Image>
@@ -42,8 +40,8 @@ local function stamp(path)
 	end
 end
 
--- The next id in order that is not in use, or nil when all are (design.md id と unload).
----@return integer?
+-- The next id in order that is not in use (design.md id と unload).
+---@return integer
 local function take_id(img)
 	for _ = 1, contract.LIMIT do
 		local id = next_id
@@ -53,6 +51,7 @@ local function take_id(img)
 			return id
 		end
 	end
+	error("image_preview: every id is in use")
 end
 
 local function unload(id)
@@ -68,12 +67,9 @@ local function load(img, st)
 		img.pending = nil
 	end
 	if st then
-		local id = take_id(img)
-		if id then
-			img.stamp = st
-			img.pending = id
-			contract.load(id, img.path)
-		end
+		img.pending = take_id(img)
+		img.stamp = st
+		contract.load(img.pending, img.path)
 		return
 	end
 	img.stamp = nil
@@ -96,30 +92,10 @@ local function check(img)
 	end
 end
 
--- The images as they are now. A load can add images while the caller goes through them: a user of
--- User ImagePreviewChanged may read its text and hold what it names.
-local function current()
-	return vim.tbl_values(images)
-end
-
 local function check_all()
-	for _, img in ipairs(current()) do
-		if images[img.key] == img then
-			check(img)
-		end
+	for _, img in pairs(images) do
+		check(img)
 	end
-end
-
-local function fetch(img)
-	img.fetch = "running"
-	remote.fetch(img.key, function(path)
-		if path then
-			img.fetch, img.path = nil, path
-			check(img)
-		else
-			img.fetch = "failed"
-		end
-	end)
 end
 
 -- The image of a key, held by buf. A new image starts to load, or to fetch.
@@ -130,13 +106,16 @@ end
 function M.hold(key, url, buf)
 	local img = images[key]
 	if not img then
-		img = { key = key, url = url, path = not url and key or nil, holders = {} }
+		img = { key = key, path = not url and key or nil, holders = {} }
 		images[key] = img
+		if url then
+			remote.fetch(key, function(path)
+				img.path = path
+				check(img)
+			end)
+		end
 	end
 	img.holders[buf] = true
-	if img.url and not img.path and not img.fetch then
-		fetch(img)
-	end
 	check(img)
 	return img
 end
@@ -157,16 +136,11 @@ end
 
 -- The cell size changed: the cells of every image the GUI holds change.
 local function resized()
-	for _, img in ipairs(current()) do
-		if images[img.key] == img and img.shown then
+	for _, img in pairs(images) do
+		if img.shown then
 			changed(img)
 		end
 	end
-end
-
--- Whether the GUI holds the image, or loads it.
-function M.in_gui(img)
-	return img.shown ~= nil or img.pending ~= nil
 end
 
 -- buf lets go of the image. With no holder left, the image is dropped: its fetch stops, and the GUI
@@ -179,7 +153,7 @@ function M.release(img, buf)
 		return
 	end
 	images[img.key] = nil
-	if img.fetch == "running" then
+	if not img.path then
 		remote.cancel(img.key)
 	end
 	if img.pending then
@@ -195,29 +169,21 @@ end
 -- The GUI's reply to a load: the data of a User NeovimGuiImage autocmd. A reply to an id that the
 -- plugin does not wait for is old, and ignored.
 local function reply(data)
-	local id = type(data) == "table" and data.id or nil
-	local img = type(id) == "number" and by_id[id] or nil
+	local id = data.id
+	local img = by_id[id]
 	if not img or img.pending ~= id then
 		return
 	end
 	img.pending = nil
 	local old = img.shown
-	local width, height = data.width, data.height
-	if data.error == nil and type(width) == "number" and type(height) == "number" and width > 0 and height > 0 then
-		img.shown = { id = id, width = width, height = height }
-		img.error = nil
-		changed(img)
+	if data.error then
+		-- The GUI holds nothing for a load it failed.
+		by_id[id] = nil
+		img.shown, img.error = nil, data.error
 	else
-		img.shown = nil
-		img.error = tostring(data.error or "no size in the reply")
-		if data.error ~= nil then
-			-- The GUI holds nothing for a load it failed.
-			by_id[id] = nil
-		else
-			unload(id)
-		end
-		changed(img)
+		img.shown, img.error = { id = id, width = data.width, height = data.height }, nil
 	end
+	changed(img)
 	if old then
 		unload(old.id)
 	end
@@ -240,7 +206,7 @@ function M.start()
 		group = group,
 		callback = function()
 			local info = vim.v.event.info
-			if info and info.id == contract.chan and contract.update(info.client and info.client.attributes) then
+			if info.id == contract.chan and contract.update(info.client.attributes) then
 				resized()
 			end
 		end,
