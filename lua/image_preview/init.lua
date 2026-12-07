@@ -80,10 +80,15 @@ end
 ---@param height integer
 ---@return table[]?
 function M.lines(img, width, height)
-	local cols, rows = require("image_preview.images").fit(img, width, height)
-	if cols then
-		return require("image_preview.contract").lines(img.shown.id, cols, rows)
+	local s = img.shown
+	if not s or width < 1 then
+		return nil
 	end
+	local contract = require("image_preview.contract")
+	-- The widest C whose R is within `height` (design.md 置き場所).
+	local fit = math.floor(height * contract.cell_height * s.width / (s.height * contract.cell_width))
+	local cols = math.min(math.ceil(s.width / contract.cell_width), width, math.max(1, fit))
+	return contract.lines(s.id, cols, contract.rows(s.width, s.height, cols))
 end
 
 -- The GUI's cell width and height in points, as it last reported them. When they change, User
