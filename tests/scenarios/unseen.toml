@@ -17,8 +17,9 @@ vim.fn.bufload(buf)
 unseen = { ip.hold('{dir}/a.png', buf), ip.hold('{server}/r.png', buf) }
 '''
 
+# curl が終わるまで待つ。
 [[step]]
-wait = "vim.uv.fs_stat(vim.fs.joinpath(vim.fn.stdpath('cache'), 'image-preview', vim.fn.sha256('{server}/r.png'))) ~= nil"
+wait = "#vim.api.nvim_get_proc_children(vim.fn.getpid()) == 0"
 
 [[step]]
 command = "buffer other.txt"

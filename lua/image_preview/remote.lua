@@ -1,11 +1,8 @@
 -- Saves the image of an http or https URL to a file that the GUI can read (design.md URL の画像).
 local M = {}
 
--- The URLs this nvim saved.
----@type table<string, true>
-local saved = {}
--- Tells apart the temporary files of one nvim.
-local count = 0
+---@type table<string, string>
+local saved_path = {}
 
 ---@class image_preview.Fetch
 ---@field url string
@@ -19,24 +16,11 @@ local queue = {}
 local running = 0
 local LIMIT = 4
 
-local function dir()
-	return vim.fs.joinpath(vim.fn.stdpath("cache"), "image-preview")
-end
-
--- The file where the URL's image is saved.
-local function file(url)
-	return vim.fs.joinpath(dir(), vim.fn.sha256(url))
-end
-
 local pump
 
 ---@param f image_preview.Fetch
 local function start(f)
-	local path = file(f.url)
-	vim.fn.mkdir(dir(), "p")
-	count = count + 1
-	-- The GUI must not read a file that curl is still writing.
-	local part = ("%s.%d.%d.part"):format(path, vim.fn.getpid(), count)
+	local path = vim.fn.tempname()
 	f.proc = vim.system({
 		"curl",
 		"--disable",
@@ -58,7 +42,7 @@ local function start(f)
 		"--max-filesize",
 		"67108864",
 		"--output",
-		part,
+		path,
 		"--url",
 		f.url,
 	}, {}, function(result)
@@ -66,15 +50,15 @@ local function start(f)
 			running = running - 1
 			local canceled = fetches[f.url] ~= f
 			if canceled then
-				os.remove(part)
+				os.remove(path)
 			else
 				fetches[f.url] = nil
 				-- vim.system reports a curl that another process killed with code 0 (design.md URL の画像).
-				if result.code == 0 and result.signal == 0 and os.rename(part, path) then
-					saved[f.url] = true
+				if result.code == 0 and result.signal == 0 then
+					saved_path[f.url] = path
 					f.done(path)
 				else
-					os.remove(part)
+					os.remove(path)
 					f.done(nil)
 				end
 			end
@@ -98,8 +82,8 @@ end
 ---@param url string
 ---@param done fun(path: string?)
 function M.fetch(url, done)
-	local path = file(url)
-	if saved[url] and vim.uv.fs_stat(path) then
+	local path = saved_path[url]
+	if path and vim.uv.fs_stat(path) then
 		done(path)
 		return
 	end
