@@ -1,0 +1,52 @@
+description = "URL の画像を持つバッファがなくなると、動いている curl は止まり、待っている URL は取らない。止めた取得は何も保存しない"
+requirements = ["R5.1"]
+size = [60, 20]
+open = "doc.md"
+stall = true
+
+[files]
+"www/a.png" = { png = [7, 14] }
+"doc.md" = """
+![1]({server}/a.png?1)
+
+![2]({server}/a.png?2)
+
+![3]({server}/a.png?3)
+
+![4]({server}/a.png?4)
+
+![5]({server}/a.png?5)
+
+![6]({server}/a.png?6)
+"""
+
+[[step]]
+requests = 4
+
+[[step]]
+command = "bwipeout"
+
+[[step]]
+serve = true
+
+# 止めた取得は覚えていないので、開き直すと 6 つとも取り直す。
+[[step]]
+command = "edit doc.md"
+
+[[step]]
+requests = 10
+
+[[step]]
+wait = "#vim.api.nvim_buf_get_extmarks(0, -1, 0, -1, { type = 'virt_lines' }) == 6"
+
+[[probe]]
+step = 3
+requests = ["/a.png?1", "/a.png?2", "/a.png?3", "/a.png?4"]
+lua = "return #vim.fn.glob(vim.fn.stdpath('cache') .. '/image-preview/*', true, true)"
+equals = 0
+
+[[probe]]
+step = 6
+concurrent = 4
+lua = "return #vim.fn.glob(vim.fn.stdpath('cache') .. '/image-preview/*', true, true)"
+equals = 6

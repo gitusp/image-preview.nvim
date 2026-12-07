@@ -114,9 +114,6 @@ end
 local function fetch(img)
 	img.fetch = "running"
 	remote.fetch(img.key, function(path)
-		if images[img.key] ~= img then
-			return
-		end
 		if path then
 			img.fetch, img.path = nil, path
 			M.check(img)
@@ -163,8 +160,8 @@ function M.in_gui(img)
 	return img.shown ~= nil or img.pending ~= nil
 end
 
--- buf lets go of the image. With no holder left, the image is dropped, and the GUI unloads it. The
--- caller has taken buf's cells of it away.
+-- buf lets go of the image. With no holder left, the image is dropped: its fetch stops, and the GUI
+-- unloads it. The caller has taken buf's cells of it away.
 ---@param img image_preview.Image
 ---@param buf integer
 function M.release(img, buf)
@@ -173,6 +170,9 @@ function M.release(img, buf)
 		return
 	end
 	images[img.key] = nil
+	if img.fetch == "running" then
+		remote.cancel(img.key)
+	end
 	if img.pending then
 		unload(img.pending)
 		img.pending = nil
