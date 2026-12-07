@@ -4,9 +4,9 @@ local M = {}
 
 local started = false
 
--- The version of the API below: 1 once setup found a GUI that follows the contract, else nil. It
--- also tells that this plugin places no markdown image: markdown-style.nvim places them, and only
--- when this is 1 (design.md API).
+-- The version of the API below: 1 once setup started, with nvim__ns_set and a GUI that follows the
+-- contract, else nil. It also tells that this plugin places no markdown image: markdown-style.nvim
+-- places them, and only when this is 1 (design.md API).
 ---@type integer?
 M.api = nil
 
@@ -65,7 +65,7 @@ end
 -- The cells of the image as virt_lines: the widest placement within `width` × `height` cells, at
 -- most the image's natural width and at least 1 column. #lines is R. Nil until the GUI holds the
 -- image, and with no width. After User ImagePreviewChanged with data.src of the image, the lines
--- differ: place them again before the autocmd returns.
+-- may differ: place them again before the autocmd returns.
 ---@param img image_preview.Image
 ---@param width integer
 ---@param height integer

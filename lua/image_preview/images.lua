@@ -30,8 +30,8 @@ local images = {}
 local by_id = {}
 local next_id = 0
 
--- Called after an image's shown or error changed. The cells that used the old shown must be gone
--- when it returns.
+-- Called after an image's shown or error changed, or the cell size did. The cells that used the
+-- old shown must be gone when it returns.
 ---@type fun(img: image_preview.Image)
 M.on_change = function() end
 
@@ -105,8 +105,8 @@ function M.check(img)
 	end
 end
 
--- The images as they are now. A load can add images while the caller goes through them: the layout
--- reads the rows that wait when an image changes.
+-- The images as they are now. A load can add images while the caller goes through them: a user of
+-- User ImagePreviewChanged may read its text and hold what it names.
 local function current()
 	return vim.tbl_values(images)
 end

@@ -124,7 +124,7 @@ local function set_row(buf, img)
 	end
 	local bo = vim.bo[buf]
 	bo.modifiable = true
-	-- nvim_buf_set_lines would delete the row's marks.
+	-- nvim_buf_set_lines would move the row's marks below it, past the last row.
 	api.nvim_buf_set_text(buf, 0, 0, #old - 1, #old[#old], { text })
 	bo.modifiable = false
 	bo.modified = false
@@ -145,7 +145,8 @@ local function open_file(buf)
 	sync_all(vim.fn.win_findbuf(buf))
 end
 
--- Places again the image of the image files' buffers whose image's shown or error changed.
+-- Places again the image of the image files' buffers whose image's cells changed: its shown, its
+-- error, or the cell size.
 ---@param img image_preview.Image
 images.on_change = function(img)
 	for buf in pairs(img.holders) do
