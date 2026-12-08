@@ -49,7 +49,7 @@ neovim-gui で、画像を nvim の窓の中に見たい。neovim-gui の issue 
 - GUI は、このプラグインを読み込まない。
 - 2 回目からの `setup` は、何もしない。
 - `setup` は、オプションを持たない。
-- `setup` は、約束を確かめられたら、API の土台を作る。印のハイライトのグループと、GUI の返事、セルの大きさ、`FocusGained`、`BufWinEnter`、`BufHidden` の autocmd と、decoration provider である。画像のファイルのバッファがなくても、API の使い手に要る。その後で、`api` を 1 にし、[画像のファイルを開く](#画像のファイルを開く) 部分を始める。
+- `setup` は、約束を確かめられたら、API の土台を作る。印のハイライトのグループと、GUI の返事、セルの大きさ、`FocusGained` の autocmd と、decoration provider である。画像のファイルのバッファがなくても、API の使い手に要る。その後で、`api` を 1 にし、[画像のファイルを開く](#画像のファイルを開く) 部分を始める。
 
 ## 約束を確かめる
 
@@ -91,7 +91,7 @@ neovim-gui で、画像を nvim の窓の中に見たい。neovim-gui の issue 
 - GUI が読めなければ、行 0 に、返事の `error` を書く。改行は空白にする。後で読めたら、行 0 を空に戻す。API の使い手のバッファには、`error` を書かない。使い手は、[API](#api) の `error` で読む。
 - 行 0 は、`nvim_buf_set_text` で書き換える。行 0 の extmark は、行 0 に残る。1 行のバッファの行 0 を `nvim_buf_set_lines` で書き換えると、(0, 0) の extmark は、バッファにない行 1 に動いた。nvim 0.12.7 で、2026-12-07 に、1 回ずつ確かめた。
 - `error` は、画像が覚える。API で持った画像のファイルを GUI が読めなかった後に、そのファイルを開くと、load し直さず、行 0 に、覚えた `error` を書く。
-- バッファは、`nvim_buf_attach` の `on_detach` で画像を手放す。nvim は、終了のときを除き、バッファを unload するたびに `on_detach` を呼ぶ。`nested` でない autocmd の中で、`BufUnload` を起こさないときも呼ぶ ([D15](#d15-画像のファイルのバッファはon_detach-で画像を手放す))。
+- バッファは、`nvim_buf_attach` の `on_detach` で画像を手放す。nvim は、終了のときを除き、バッファを unload するたびに `on_detach` を呼ぶ。`nested` でない autocmd の中で、`BufUnload` を起こさないときも呼ぶ ([D15](#d15-バッファの変化はautocmd-でなく-on_detach-と-on_end-で知る))。
 - `:e` で開き直すと、nvim は `on_detach` を呼んでから、`BufReadCmd` を起こす。プラグインは、`on_detach` で画像を手放し、`BufReadCmd` で新しい `id` で読み直す。nvim 0.12.7 で、2026-12-08 に、この順を確かめた。1 回である。
 
 ## API
@@ -232,9 +232,9 @@ R = ceil(drawn × height / width / cell_height)
 | 窓の文字の幅と高さ | `WinResized`、`VimResized`、`OptionSet` | 幅か高さが、置いたときと違う窓 |
 | イベントのない窓の大きさ | decoration provider の `on_end` | 今のタブページの窓のうち、幅か高さが置いたときと違う窓 |
 | 窓が出すバッファ | `WinNew`、`BufWinEnter` | その窓 |
-| 画像のファイル | `FocusGained`、`hold`、`BufReadCmd`、`BufWinEnter` | 窓に出ている画像のうち、ファイルが変わった画像。返事のときか、ファイルがなくなったときに置き直す |
-| どの窓にも出なくなったバッファ | `BufHidden` の後の、decoration provider の `on_end` | 置き直さない。どの窓にも出ていない画像を、GUI に unload させる。`ImagePreviewChanged` は起こさない |
-| 窓に出たバッファ | `BufWinEnter` | そのバッファが持つ画像のうち、GUI が手放した画像を、新しい `id` で load する。返事のときに置き直す |
+| 画像のファイル | `FocusGained`、`hold`、`BufReadCmd`、バッファが窓に出た後の decoration provider の `on_end` | 窓に出ている画像のうち、ファイルが変わった画像。返事のときか、ファイルがなくなったときに置き直す |
+| どの窓にも出なくなったバッファ | decoration provider の `on_end` | 置き直さない。どの窓にも出ていない画像を、GUI に unload させる。`ImagePreviewChanged` は起こさない |
+| 窓に出たバッファ | decoration provider の `on_end` | そのバッファが持つ画像のうち、GUI が手放した画像を、新しい `id` で load する。返事のときに置き直す |
 | API の使い手の画像のセル | User autocmd `ImagePreviewChanged` | 使い手が、`data.src` の画像のセルを置き直す |
 
 - `ChanInfo` では、`v:event.info.id` が GUI のチャンネルのときだけ置き直す。セルの大きさは、`v:event.info.client.attributes` から読み直す。前の値と同じなら、置き直さない。
@@ -243,7 +243,7 @@ R = ceil(drawn × height / width / cell_height)
 - 'winbar' を足すと、窓の文字の高さが 1 行減る。nvim 0.12.7 は、このとき `WinResized` を起こさなかった。'cmdheight' では起こした。2026-12-06 に、1 回ずつ確かめた。'winbar' の高さも、`on_end` が見る。
 - イベントで置ける時機は、`on_end` を待たない。`on_end` だけで置いても、どの `flush` の画面も同じだったが、GUI に送る byte が増えた ([D12](#d12-使い手も-gui-も作らない状態は扱わない))。
 - 窓の大きさと、使い手のバッファの中身が変わっても、`ImagePreviewChanged` は起きない。使い手が自分で見る。
-- `BufHidden` では、まだ unload させない。窓に新しく出たバッファが、同じ画像をまだ持っていないことがある。`on_end` まで待つ理由と、確かめたイベントの順は、[D14](#d14-窓に出ていない画像は-gui-に手放させ置き場所は残す) にある。
+- 窓に出たバッファと、出なくなったバッファは、`on_end` で、すべての窓が出すバッファを前の `on_end` と比べて知る ([D15](#d15-バッファの変化はautocmd-でなく-on_detach-と-on_end-で知る))。`on_end` で unload させる理由は、[D14](#d14-窓に出ていない画像は-gui-に手放させ置き場所は残す) にある。
 
 ## id と unload
 
@@ -258,7 +258,7 @@ R = ceil(drawn × height / width / cell_height)
 
 画像を持つのは、バッファである。
 
-- 画像のファイルのバッファは、そのファイルの画像を持つ。nvim がバッファを unload して `on_detach` を呼んだら、そのバッファの窓の extmark を消してから、画像を手放す ([D15](#d15-画像のファイルのバッファはon_detach-で画像を手放す))。
+- 画像のファイルのバッファは、そのファイルの画像を持つ。nvim がバッファを unload して `on_detach` を呼んだら、そのバッファの窓の extmark を消してから、画像を手放す ([D15](#d15-バッファの変化はautocmd-でなく-on_detach-と-on_end-で知る))。
 - API の使い手は、`hold(src, buf)` でバッファ `buf` に画像を持たせ、`release(img, buf)` で手放す。いつ手放すかは、使い手が決める ([API](#api))。
 - 画像のファイルのバッファと、使い手のバッファが、1 つの画像を共に持つことがある。
 - 持つバッファがなくなった画像を unload する。読み込み中の `id` も unload する。GUI は、読み込み中の `id` の unload では、読み終えた画像を捨て、返事をしない。GUI がもう手放した `id` は、unload しない。
@@ -266,7 +266,7 @@ R = ceil(drawn × height / width / cell_height)
 ファイルが変わったら、新しい `id` で読み直す。
 
 - 画像のファイルの印は、`vim.uv.fs_stat` の mtime の秒とナノ秒と、大きさである。ファイルがなければ、印はない。
-- 印を確かめるのは、窓に出ている画像だけである。その画像を `hold` したとき、画像を持つバッファが窓に出た `BufWinEnter` のとき、`FocusGained` のとき、画像のファイルの `BufReadCmd` のときである。`FocusGained` では、窓に出ているすべての画像を確かめる。
+- 印を確かめるのは、窓に出ている画像だけである。その画像を `hold` したとき、画像を持つバッファが窓に出たと `on_end` が知ったとき、`FocusGained` のとき、画像のファイルの `BufReadCmd` のときである。`FocusGained` では、窓に出ているすべての画像を確かめる。
 - 印が変わったら、新しい `id` で load する。返事が届くまで、セルは古い `id` のままである。返事が届いたら、セルを新しい `id` と大きさで置き直し、`ImagePreviewChanged` を起こし、それから古い `id` を unload する。
 - 新しい `id` を読めなかったら、セルを消し、`ImagePreviewChanged` を起こしてから、古い `id` を unload する。
 - 返事を待つ間に、また印が変わったら、待っている `id` を unload し、もう一度新しい `id` で load する。
@@ -274,11 +274,11 @@ R = ceil(drawn × height / width / cell_height)
 
 GUI に画像を持たせるのは、画像を持つバッファが窓に出ている間だけである ([D3](#d3-id-は順に配り画像は窓に出ている間だけ-gui-に持たせる), [D14](#d14-窓に出ていない画像は-gui-に手放させ置き場所は残す))。
 
-- 窓に出ているとは、どれかのタブページのどれかの窓が、画像を持つバッファを出していることである。`win_findbuf` で確かめる。
-- `BufHidden` が起きたら、その後の decoration provider の `on_end` で、窓に出ていない画像をすべて unload させる。読み込み中の `id` も unload させる。
+- 窓に出ているとは、どれかのタブページのどれかの窓が、画像を持つバッファを出していることである。最後の decoration provider の `on_end` で決める。`on_end` は、すべての窓が出すバッファの集合を作り、前の `on_end` の集合と比べる ([D15](#d15-バッファの変化はautocmd-でなく-on_detach-と-on_end-で知る))。
+- 集合が変わった `on_end` で、窓に出ていない画像をすべて unload させる。読み込み中の `id` も unload させる。
 - unload させても、画像の `id` と自然な大きさは覚える。セルは、その `id` のまま残る。`lines` は、同じ置き場所を返す。`ImagePreviewChanged` は起きない。`loaded` は真のままである。
 - 覚えた `id` は、次の返事まで配らない。GUI は、持たない `id` のセルを、背景だけで描く (neovim-gui の spec.md の [R10.10](https://github.com/gitusp/neovim-gui/blob/main/docs/spec.md#描き方-r107-r108-r1010))。
-- 画像を持つバッファが窓に出たら (`BufWinEnter`)、新しい `id` で load する。返事が届くまで、セルは覚えた `id` と大きさのままで、文字は動かない。返事が届いたら、セルを置き直し、`ImagePreviewChanged` を起こす。覚えた `id` は、もう unload しない。
+- 画像を持つバッファが窓に出たら、その `on_end` で、新しい `id` で load する。返事が届くまで、セルは覚えた `id` と大きさのままで、文字は動かない。返事が届いたら、セルを置き直し、`ImagePreviewChanged` を起こす。覚えた `id` は、もう unload しない。
 - 隠れる前に読み込み中だった画像も、窓に戻ったときに、また load する。
 - 隠れている間にファイルが変わっていたら、新しいファイルを load する。返事の後に、置き場所の大きさが変わることがある。
 - 隠れている間にファイルがなくなったら、窓に戻ったときに、セルを消し、`ImagePreviewChanged` を起こす。load も unload もしない。
@@ -333,8 +333,7 @@ curl --disable --globoff --silent --show-error --fail --location --max-redirs 5
 - URL の画像は、`hold` された順に取る。先に取る URL を、使い手は選べない。URL の多い文書では、窓の中の画像が、窓から遠い画像より後に描かれることがある。
 - `setup` の後に attach した GUI は見ない。
 - このプラグインのほかに、同じ GUI に `id` を配るプラグインがあれば、`id` が重なりうる。約束は、`id` を分ける方法を決めていない。markdown-style.nvim は、`id` を配らない。
-- `nested` でない autocmd の中で画像のファイルを開くと、nvim は `BufReadCmd` を起こさず、ファイルのバイトをそのまま読む。画像は置かれない。nvim 0.12.7 で、2026-12-08 に、1 回確かめた。
-- 画像を持つバッファが窓に出たか隠れたかは、`BufWinEnter` と `BufHidden` で知る。`nested` でない autocmd の中でバッファを替えると、nvim はこの 2 つを起こさない。隠したバッファの画像は、どこかで次の `BufHidden` が起きるまで、GUI が持つ。GUI が手放した画像を持つバッファを出しても、次の `FocusGained` か、そのバッファの `BufWinEnter` まで、画像を load しない。そのセルに、GUI は背景だけを描く。nvim 0.12.7 で、2026-12-08 に、使い捨てのシナリオで、1 回確かめた ([D15](#d15-画像のファイルのバッファはon_detach-で画像を手放す))。
+- `nested` でない autocmd の中で画像のファイルを開くと、nvim は `BufReadCmd` を起こさず、ファイルのバイトをそのまま読む。画像は置かれない。nvim 0.12.7 で、2026-12-08 に、1 回確かめた ([D15](#d15-バッファの変化はautocmd-でなく-on_detach-と-on_end-で知る))。
 
 ## 要件
 
@@ -447,7 +446,7 @@ markdown の画像を markdown-style.nvim に移した後は ([D1](#d1-markdown-
 
 - このプラグインは、使い手が `release` するまで、画像を持つ ([D8](#d8-api-の画像は持つ使い手が手放す))。
 - 使い手が時機 B を守れるように、API に `loaded` を置いた ([D6](#d6-api-の-lines-は枠を受け取りその中の置き場所を返す))。markdown-style.nvim は、文字が参照しなくなった画像のうち、`loaded` が偽のものだけをすぐに手放す。
-- 画像のファイルのバッファは、unload したときに手放す ([D15](#d15-画像のファイルのバッファはon_detach-で画像を手放す))。
+- 画像のファイルのバッファは、unload したときに手放す ([D15](#d15-バッファの変化はautocmd-でなく-on_detach-と-on_end-で知る))。
 
 後に、[issue #12](https://github.com/gitusp/image-preview.nvim/issues/12) で、どのタブページのどの窓にも出ていないバッファの画像を、GUI に unload させることにした ([D14](#d14-窓に出ていない画像は-gui-に手放させ置き場所は残す))。nvim の既定では 'hidden' がオンなので、バッファは `:bd`、`:bw`、nvim の終了のほかでは閉じない。時機 B では、GUI は、窓に出たことのある画像を、セッションの間ずっと持った。
 
@@ -674,7 +673,7 @@ issue #8 の案は、関数 `error(img)` と、`lines` の 2 つ目の戻り値�
 次の確かめは、残した。
 
 - `vim.rpcnotify` の `pcall` である。`:detach` は GUI のチャンネルを閉じ、nvim は動き続ける。その後の `vim.rpcnotify` は、`Invalid channel` の error を投げた。
-- ビューを捨てるときに、バッファが有効かを見る確かめである。`nested` でない autocmd の中でバッファを wipe すると、nvim は `BufUnload` を起こさない。ビューは、バッファが無効になった後に捨てられた。後に、[D15](#d15-画像のファイルのバッファはon_detach-で画像を手放す) で、バッファが無効になる前の `on_detach` でビューを捨てるようにし、この確かめを除いた。
+- ビューを捨てるときに、バッファが有効かを見る確かめである。`nested` でない autocmd の中でバッファを wipe すると、nvim は `BufUnload` を起こさない。ビューは、バッファが無効になった後に捨てられた。後に、[D15](#d15-バッファの変化はautocmd-でなく-on_detach-と-on_end-で知る) で、バッファが無効になる前の `on_detach` でビューを捨てるようにし、この確かめを除いた。
 
 前の版と比べた。
 
@@ -726,15 +725,13 @@ unload させても、置き場所は残す。
 - `api` を 2 に上げると、マージ済みの markdown-style.nvim は、markdown の画像を置かなくなる。`api` が 1 かを確かめるからである。
 - 読み直す間の置き場所を、新しい関数で返す案もあった。markdown-style.nvim がその関数を使うまで、ノートに戻るたびに文字が動く。
 
-時機は、次のように決めた。
+時機は、次のように決めた。初めは、`BufHidden` と `BufWinEnter` で知った。後に、[D15](#d15-バッファの変化はautocmd-でなく-on_detach-と-on_end-で知る) で、decoration provider の `on_end` で知ることにした。
 
-- 窓に出ているかは、`win_findbuf` で、すべてのタブページの窓から探す。
-- `BufHidden` では、まだ unload させない。その後の decoration provider の `on_end` で、窓に出ていない画像をすべて unload させる。隠れたバッファの一覧は持たない。
-- 窓に新しく出たバッファは、同じ画像をまだ持っていないことがある。markdown-style.nvim は、provider の `on_start` で画像を持つ。`on_end` は、どの provider の `on_start` よりも後に動く。そのため、隠れたバッファと同じ画像を持つバッファが窓に出れば、画像は GUI に残る。
+- 窓に出ているかは、すべてのタブページの窓が出すバッファで決める。
+- unload させるのは、decoration provider の `on_end` である。窓に新しく出たバッファは、同じ画像をまだ持っていないことがある。markdown-style.nvim は、provider の `on_start` で画像を持つ。`on_end` は、どの provider の `on_start` よりも後に動く。そのため、隠れたバッファと同じ画像を持つバッファが窓に出れば、画像は GUI に残る。
 - `vim.schedule` は、RPC の要求でバッファを替えると、描く前に動いた。テストの偽の GUI から `nvim_command` で `:edit b.txt` を送ると、`BufWinLeave`、`BufHidden`、`BufWinEnter`、`vim.schedule` の callback、`on_end` の順だった。`nvim_input` で `:b a.txt<CR>` を打つと、`BufWinEnter` の後は、`on_end`、`vim.schedule` の callback の順だった。ピッカーのように、callback の中でバッファを替えるときも、RPC と同じと考える。`BufHidden` から `vim.schedule` で unload させる版では、`share` のシナリオが失敗した。
-- `:split` の後の `:close` では、`BufHidden` は起きなかった。`:tabclose` と、浮いた窓の `nvim_win_close` では起きた。`nvim_open_win` では、`BufWinEnter` が起きた。窓が増えるときは `BufWinEnter` で足りるので、`WinNew` は使わない。
 - このイベントの順は、nvim 0.12.7 で、2026-12-07 に、テストの偽の GUI で、1 回ずつ確かめた。
-- `BufWinEnter` では、そのバッファが持つ画像の印も確かめる。GUI が手放した画像は、ファイルが変わっていなくても、新しい `id` で load する。
+- 窓に出たバッファが持つ画像は、印も確かめる。GUI が手放した画像は、ファイルが変わっていなくても、新しい `id` で load する。
 
 markdown-style.nvim と組んで確かめた。どれも、2026-12-07 に、nvim 0.12.7 で、markdown-style.nvim の 4a047be と組んで、1 回ずつ確かめた。
 
@@ -752,26 +749,60 @@ markdown-style.nvim と組んで確かめた。どれも、2026-12-07 に、nvim
 - 最近隠した K 個のバッファの画像を、持ち続ける。`:b#` での行き来は速いが、どのバッファを残すかの状態が増える。
 - テクスチャの総量に上限を決める。このプラグインは、自然な大きさをポイントで受け取り、ピクセル数を知らないので、総量を計算できない。
 
-### D15 画像のファイルのバッファは、on_detach で画像を手放す
+### D15 バッファの変化は、autocmd でなく on_detach と on_end で知る
 
-[issue #20](https://github.com/gitusp/image-preview.nvim/issues/20) で、画像のファイルのバッファが画像を手放す時機を、`BufUnload` の autocmd から、`nvim_buf_attach` の `on_detach` に替えた。
+[issue #20](https://github.com/gitusp/image-preview.nvim/issues/20) で、バッファの変化を autocmd で知るのをやめた。
 
-- nvim は、`nested` でない autocmd の中で動いたコマンドでは、`BufUnload` などの autocmd を起こさない。ファイラーやピッカーが、そのような autocmd の中で画像のファイルのバッファを消すと、`BufUnload` は起きない。
-- 前は、`BufUnload` だけで手放した。消えたバッファは `layout.lua` の表に残り、画像を持ち続けた。その画像の `ImagePreviewChanged` が起きると、消えたバッファの行 0 を読んで、error になった。セルの大きさを変えると起き、nvim は `Press ENTER` のプロンプトで止まった。
-- `on_detach` は、autocmd ではない。nvim は、終了のときを除き、バッファを unload するたびに呼ぶ。
+- nvim は、`nested` でない autocmd の中で動いたコマンドでは、`BufUnload`、`BufWinEnter`、`BufHidden` などの autocmd を起こさない。ファイラーやピッカーは、そのような autocmd の中でバッファを替え、消す。
+- 画像のファイルのバッファは、`BufUnload` だけで画像を手放していた。消えたバッファは `layout.lua` の表に残り、画像を持ち続けた。その画像の `ImagePreviewChanged` が起きると、消えたバッファの行 0 を読んで、error になった。セルの大きさを変えると起き、nvim は `Press ENTER` のプロンプトで止まった。
+- 画像を持つバッファが窓に出たことは `BufWinEnter` で、隠れたことは `BufHidden` で知っていた。そのような autocmd の中で隠すと、GUI は、どこかで次の `BufHidden` が起きるまで画像を持った。GUI が手放した画像を持つバッファを出すと、次の `FocusGained` まで load せず、GUI は背景だけを描いた。
 
-nvim 0.12.7 で、2026-12-08 に、次のことを 1 回ずつ確かめた。
+代わりに、nvim が autocmd でなく呼ぶ関数で知る。
+
+- 画像のファイルのバッファは、`nvim_buf_attach` の `on_detach` で画像を手放す。nvim は、終了のときを除き、バッファを unload するたびに `on_detach` を呼ぶ。
+- 窓に出たか隠れたかは、decoration provider の `on_end` で知る ([id と unload](#id-と-unload))。nvim は、描くたびに `on_end` を呼ぶ。
+
+`on_detach` について、nvim 0.12.7 で、2026-12-08 に、次のことを 1 回ずつ確かめた。
 
 - `nested` でない User autocmd の中で、`nvim_buf_delete` でバッファを消した。`BufUnload` は起きず、`on_detach` は呼ばれた。そのとき、バッファは valid で、loaded だった。
 - `:e` では、`on_detach`、`BufUnload`、`BufReadCmd` の順だった。
 - `on_detach` の中で、`nvim_buf_clear_namespace` で extmark を消せた。
 - nvim の終了では、`BufUnload` は起きたが、`on_detach` は呼ばれなかった。画像のファイルのバッファは、終了のときに画像を手放さず、unload も送らない。GUI は、nvim のプロセスが終わったら終了する (neovim-gui の R1.4)。
 
+`on_end` では、すべてのタブページの窓が出すバッファの集合を作り、前の `on_end` の集合と比べる。
+
+- 集合が同じなら、何もしない。
+- 前の集合になかったバッファが持つ画像は、印を確かめる。GUI が手放した画像は、新しい `id` で load する。
+- 集合が変わったら、今の集合のどのバッファも持たない画像を、GUI に unload させる。
+- `hold` と `FocusGained` も、最後の `on_end` の集合で、窓に出ているかを決める。描く前に `hold` した画像は、次の `on_end` で load する。
+- 描くたびに、すべての画像を窓に合わせることはしない。その時間は画像の数に比例し、集合を比べる時間は窓の数に比例する。
+- 前からの 35 個のシナリオで、`flush` の数は、この版と前の版で同じだった。2026-12-08 に、3 回ずつ動かした。
+
+`on_end` の時間を、この版と前の版で測った。
+
+- [測定の条件](#測定の条件) の機械で、2026-12-08 に、nvim 0.12.7 で測った。
+- redraw を読み捨てる UI を、120 × 40 で attach した。2 つのタブページに窓を置き、'cursorline' をオンにし、API で画像を 1 つ持った。
+- `on_end` の時間は、provider の `on_end` を包んで、`vim.uv.hrtime` で測った。カーソルを動かして `redraw` するのを、4000 回くり返した平均である。
+- CPU 時間は、カーソルを動かすキーを 1 つずつ `nvim_input` で送り、その `flush` を待つのを 2000 回くり返した、nvim の `getrusage` の平均である。
+- 2 つの版を、交互に 5 回ずつ動かした。数は中央値で、括弧の中は範囲である。
+
+| 測ったもの | 窓 | 前の版 | この版 |
+|---|---|---|---|
+| `on_end` 1 回 | 4 | 0.054 µs (0.045 から 0.062) | 0.61 µs (0.57 から 0.73) |
+| `on_end` 1 回 | 12 | 0.045 µs (0.042 から 0.051) | 0.89 µs (0.82 から 1.08) |
+| カーソルの移動 1 回の CPU 時間 | 4 | 67.1 µs (63.1 から 68.0) | 67.7 µs (67.5 から 69.2) |
+| カーソルの移動 1 回の CPU 時間 | 12 | 66.8 µs (62.5 から 67.3) | 67.0 µs (62.8 から 67.5) |
+
+- `on_end` は、窓が多いほど長くなった。
+- カーソルの移動の CPU 時間は、範囲が重なり、測れる差はない。`on_end` が増えた分は、その 1% ほどである。
+- どちらの版でも、`on_end` は `redraw` のたびに呼ばれ、キー 1 つに `flush` が 1 つ届いた。
+
 次のことが変わった。
 
 - ビューのバッファは、いつも valid である。バッファが消える前に、`on_detach` がそのビューを捨てるからである。ビューを捨てるときに、バッファが valid かを確かめる分岐を除いた。
 - `nested` でない autocmd の中で窓を閉じると、`WinClosed` も起きない。窓には、`on_detach` に当たる知らせがない。閉じた窓のビューは、そのバッファの `on_detach` まで残る。ビューの namespace は閉じた窓に限られるので、残った extmark は描かれない。その後の `ImagePreviewChanged` と `:bwipeout` は error にならず、GUI は画像を手放した。2026-12-08 に、使い捨てのシナリオで、1 回確かめた。
-- nvim がバッファと窓の変化をいつも autocmd で知らせる、という前提は、`BufReadCmd`、`BufWinEnter`、`BufHidden` にも残る ([既知の制限](#既知の制限))。`BufReadCmd` には、autocmd でない代わりがない。`BufWinEnter` と `BufHidden` を直すには、[D14](#d14-窓に出ていない画像は-gui-に手放させ置き場所は残す) の時機を変えることになるので、この判断では変えなかった。
+- 印を確かめるのは、どの窓にも出ていなかったバッファが、窓に出たときである。前は、`BufWinEnter` のたびに確かめた。もう窓に出ているバッファを、`:split` でほかの窓にも出しても、今は確かめない。
+- `BufReadCmd` には、autocmd でない代わりがない ([既知の制限](#既知の制限))。
 
 `ImagePreviewChanged` の中で、valid でないバッファを手放す案は、採らなかった。issue #20 の案の 1 つである。
 
@@ -893,6 +924,7 @@ images = [{ file = "a.png", row = 1, col = 0, cols = 40, rows = 12 }]
 | `hidefile` | 画像のファイルのバッファでも、`hide` と同じく、隠すと unload され、戻ると新しい `id` で load され、返事までは同じ置き場所が残る。`:split`、`:close`、`:tabnew`、`:tabclose` では unload されない | R2.4, R4.4 |
 | `hidewait` | 読み込み中の画像を持つバッファを隠すと、返事を待たずに unload される。戻ると、新しい `id` で load される | R4.4 |
 | `hidegone` | 隠れている間に画像のファイルを消すと、戻ったときに、セルが消え、`ImagePreviewChanged` が起きる。`loaded` は偽になる。load も、2 回目の unload もない | R4.3, R4.4 |
+| `hidenested` | `nested` でない autocmd の中で、API の使い手のバッファを `:enew` で隠すと、画像は unload される。`nested` でない autocmd の中で `:buffer` で戻すと、新しい `id` で load される | R4.4 |
 | `unseen` | どの窓にも出ていないバッファで持った画像は、load されない。URL の画像は取得されるが、load されない。`:buffer` でそのバッファを出すと、両方が load される | R4.4, R5.1 |
 | `share` | 画像を持つバッファから、その画像のファイルを `:edit` で開いても、戻っても、unload も load もない。decoration provider の `on_start` で同じ画像を持つバッファに `:buffer` で替えても、unload も load もない | R4.4 |
 | `src` | `hold` は、絶対パスを受け取る。相対パスの `a.png` と `./a.png`、`data:` の `src` は error になり、load も要求もしない。`api` は 1 である | R6.1 |
@@ -910,7 +942,7 @@ images = [{ file = "a.png", row = 1, col = 0, cols = 40, rows = 12 }]
 | `version` | `neovim_gui_image` が `"2"` なら、何もしない。`api` は nil である | R1.2 |
 | `nsset` | `before` で `vim.api.nvim__ns_set` を消すと、何もしない。`api` は nil である | R1.2 |
 
-2026-12-08 に、`python3 tests/run.py` で、34 個のシナリオがすべて通った。nvim 0.12.7 と curl 8.7.1 で、2 回である。
+2026-12-08 に、`python3 tests/run.py` で、35 個のシナリオがすべて通った。nvim 0.12.7 と curl 8.7.1 で、2 回である。
 
 ### 手動で確認すること
 

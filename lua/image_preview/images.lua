@@ -102,10 +102,15 @@ local function load(img, st)
 	end
 end
 
--- Whether a window in any tab page shows a buffer that holds the image.
-local function in_view(img)
+-- The buffers that a window in any tab page showed at the last redraw.
+---@type table<integer, true>
+local shown = {}
+
+-- Whether a buffer in bufs holds the image.
+---@param bufs table<integer, true>
+local function held_in(img, bufs)
 	for buf in pairs(img.holders) do
-		if vim.fn.win_findbuf(buf)[1] then
+		if bufs[buf] then
 			return true
 		end
 	end
@@ -131,7 +136,7 @@ end
 -- the GUI let go of it.
 ---@param img image_preview.Image
 local function check(img)
-	if not img.path or not in_view(img) then
+	if not img.path or not held_in(img, shown) then
 		return
 	end
 	local st = stamp(img.path)
@@ -242,34 +247,32 @@ function M.start()
 		end,
 	})
 	api.nvim_create_autocmd("FocusGained", { group = group, callback = check_all })
-	-- The GUI keeps only the images that a window shows (design.md 置き直す時機).
-	api.nvim_create_autocmd("BufWinEnter", {
-		group = group,
-		callback = function(args)
-			for _, img in pairs(images) do
-				if img.holders[args.buf] then
-					check(img)
-				end
-			end
-		end,
-	})
-	local hidden = false
-	api.nvim_create_autocmd("BufHidden", {
-		group = group,
-		callback = function()
-			hidden = true
-		end,
-	})
-	-- on_end comes after the buffer that took a window's place held its images, which
-	-- markdown-style.nvim does in its provider's on_start: an image it shares stays.
+	-- The GUI keeps only the images that a window shows (design.md 置き直す時機). nvim calls on_end
+	-- on each redraw, even where it skips BufWinEnter and BufHidden: in an autocmd that is not nested
+	-- (design.md D15). on_end comes after the buffer that took a window's place held its images,
+	-- which markdown-style.nvim does in its provider's on_start: an image it shares stays.
 	api.nvim_set_decoration_provider(api.nvim_create_namespace("image_preview.images"), {
 		on_end = function()
-			if not hidden then
+			local now, came, changed = {}, {}, false
+			for _, win in ipairs(api.nvim_list_wins()) do
+				local buf = api.nvim_win_get_buf(win)
+				now[buf] = true
+				if not shown[buf] then
+					came[buf] = true
+					changed = true
+				end
+			end
+			for buf in pairs(shown) do
+				changed = changed or not now[buf]
+			end
+			shown = now
+			if not changed then
 				return
 			end
-			hidden = false
 			for _, img in pairs(images) do
-				if not in_view(img) then
+				if held_in(img, came) then
+					check(img)
+				elseif not held_in(img, now) then
 					park(img)
 				end
 			end
