@@ -168,20 +168,6 @@ function M.hold(key, url, buf)
 	return img
 end
 
--- C and R of the widest placement of the image within `width` × `height` cells: at most its natural
--- width, and at least 1 column, even when 1 column is taller than `height` (design.md 置き場所).
--- Nil while the image has no cells, and with no width.
----@return integer?, integer?
-function M.fit(img, width, height)
-	local s = img.shown
-	if not s or width < 1 then
-		return nil
-	end
-	local fit = math.floor(height * contract.cell_height * s.width / (s.height * contract.cell_width))
-	local cols = math.min(math.ceil(s.width / contract.cell_width), width, math.max(1, fit))
-	return cols, contract.rows(s.width, s.height, cols)
-end
-
 -- The cell size changed: the cells of every image change.
 local function resized()
 	for _, img in pairs(images) do
@@ -197,7 +183,7 @@ end
 ---@param buf integer
 function M.release(img, buf)
 	img.holders[buf] = nil
-	if next(img.holders) or images[img.key] ~= img then
+	if next(img.holders) then
 		return
 	end
 	images[img.key] = nil

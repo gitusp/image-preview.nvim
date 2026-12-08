@@ -6,7 +6,7 @@ local saved_path = {}
 
 ---@class image_preview.Fetch
 ---@field url string
----@field done fun(path: string?)
+---@field done fun(path: string)
 ---@field proc vim.SystemObj?
 
 ---@type table<string, image_preview.Fetch>
@@ -49,18 +49,15 @@ local function start(f)
 		vim.schedule(function()
 			running = running - 1
 			local canceled = fetches[f.url] ~= f
-			if canceled then
-				os.remove(path)
-			else
+			if not canceled then
 				fetches[f.url] = nil
-				-- vim.system reports a curl that another process killed with code 0 (design.md URL の画像).
-				if result.code == 0 and result.signal == 0 then
-					saved_path[f.url] = path
-					f.done(path)
-				else
-					os.remove(path)
-					f.done(nil)
-				end
+			end
+			-- vim.system reports a curl that another process killed with code 0 (design.md URL の画像).
+			if not canceled and result.code == 0 and result.signal == 0 then
+				saved_path[f.url] = path
+				f.done(path)
+			else
+				os.remove(path)
 			end
 			pump()
 		end)
@@ -77,10 +74,10 @@ function pump()
 	end
 end
 
--- Calls done with the file of the URL's image once it is saved, or with nil when it cannot be.
--- done runs on the main loop, maybe before fetch returns.
+-- Calls done with the file of the URL's image once it is saved. done runs on the main loop, maybe
+-- before fetch returns.
 ---@param url string
----@param done fun(path: string?)
+---@param done fun(path: string)
 function M.fetch(url, done)
 	local path = saved_path[url]
 	if path and vim.uv.fs_stat(path) then

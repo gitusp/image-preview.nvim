@@ -104,14 +104,14 @@ end
 local function set_row(buf, img)
 	local err = ip.error(img)
 	local text = err and err:gsub("\n", " ") or ""
-	local old = api.nvim_buf_get_lines(buf, 0, -1, false)
-	if #old == 1 and old[1] == text then
+	local old = api.nvim_buf_get_lines(buf, 0, 1, false)[1]
+	if old == text then
 		return
 	end
 	local bo = vim.bo[buf]
 	bo.modifiable = true
 	-- nvim_buf_set_lines would move the row's marks below it, past the last row.
-	api.nvim_buf_set_text(buf, 0, 0, #old - 1, #old[#old], { text })
+	api.nvim_buf_set_text(buf, 0, 0, 0, #old, { text })
 	bo.modifiable = false
 	bo.modified = false
 end
