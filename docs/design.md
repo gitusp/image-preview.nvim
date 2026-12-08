@@ -232,9 +232,9 @@ R = ceil(drawn × height / width / cell_height)
 | 窓の文字の幅と高さ | `WinResized`、`VimResized`、`OptionSet` | 幅か高さが、置いたときと違う窓 |
 | イベントのない窓の大きさ | decoration provider の `on_end` | 今のタブページの窓のうち、幅か高さが置いたときと違う窓 |
 | 窓が出すバッファ | `WinNew`、`BufWinEnter` | その窓 |
-| 画像のファイル | `FocusGained`、`hold`、`BufReadCmd`、バッファが窓に出た後の decoration provider の `on_end` | 窓に出ている画像のうち、ファイルが変わった画像。返事のときか、ファイルがなくなったときに置き直す |
-| どの窓にも出なくなったバッファ | decoration provider の `on_end` | 置き直さない。どの窓にも出ていない画像を、GUI に unload させる。`ImagePreviewChanged` は起こさない |
-| 窓に出たバッファ | decoration provider の `on_end` | そのバッファが持つ画像のうち、GUI が手放した画像を、新しい `id` で load する。返事のときに置き直す |
+| 画像のファイル | `FocusGained`、`hold`、`BufReadCmd`、バッファが窓に出た decoration provider の `on_end` の後 | 窓に出ている画像のうち、ファイルが変わった画像。返事のときか、ファイルがなくなったときに置き直す |
+| どの窓にも出なくなったバッファ | decoration provider の `on_end` の後 | 置き直さない。どの窓にも出ていない画像を、GUI に unload させる。`ImagePreviewChanged` は起こさない |
+| 窓に出たバッファ | decoration provider の `on_end` の後 | そのバッファが持つ画像のうち、GUI が手放した画像を、新しい `id` で load する。返事のときに置き直す |
 | API の使い手の画像のセル | User autocmd `ImagePreviewChanged` | 使い手が、`data.src` の画像のセルを置き直す |
 
 - `ChanInfo` では、`v:event.info.id` が GUI のチャンネルのときだけ置き直す。セルの大きさは、`v:event.info.client.attributes` から読み直す。前の値と同じなら、置き直さない。
@@ -243,7 +243,7 @@ R = ceil(drawn × height / width / cell_height)
 - 'winbar' を足すと、窓の文字の高さが 1 行減る。nvim 0.12.7 は、このとき `WinResized` を起こさなかった。'cmdheight' では起こした。2026-12-06 に、1 回ずつ確かめた。'winbar' の高さも、`on_end` が見る。
 - イベントで置ける時機は、`on_end` を待たない。`on_end` だけで置いても、どの `flush` の画面も同じだったが、GUI に送る byte が増えた ([D12](#d12-使い手も-gui-も作らない状態は扱わない))。
 - 窓の大きさと、使い手のバッファの中身が変わっても、`ImagePreviewChanged` は起きない。使い手が自分で見る。
-- 窓に出たバッファと、出なくなったバッファは、`on_end` で、すべての窓が出すバッファを前の `on_end` と比べて知る ([D15](#d15-バッファの変化はautocmd-でなく-on_detach-と-on_end-で知る))。`on_end` で unload させる理由は、[D14](#d14-窓に出ていない画像は-gui-に手放させ置き場所は残す) にある。
+- 窓に出たバッファと、出なくなったバッファは、`on_end` で、すべての窓が出すバッファを前の `on_end` と比べて知る。load と unload は、`on_end` の後に `vim.schedule` で送る ([D15](#d15-バッファの変化はautocmd-でなく-on_detach-と-on_end-で知る))。`on_end` の後に unload させる理由は、[D14](#d14-窓に出ていない画像は-gui-に手放させ置き場所は残す) にある。
 
 ## id と unload
 
@@ -266,7 +266,7 @@ R = ceil(drawn × height / width / cell_height)
 ファイルが変わったら、新しい `id` で読み直す。
 
 - 画像のファイルの印は、`vim.uv.fs_stat` の mtime の秒とナノ秒と、大きさである。ファイルがなければ、印はない。
-- 印を確かめるのは、窓に出ている画像だけである。その画像を `hold` したとき、画像を持つバッファが窓に出たと `on_end` が知ったとき、`FocusGained` のとき、画像のファイルの `BufReadCmd` のときである。`FocusGained` では、窓に出ているすべての画像を確かめる。
+- 印を確かめるのは、窓に出ている画像だけである。その画像を `hold` したとき、画像を持つバッファが窓に出たと `on_end` が知った後、`FocusGained` のとき、画像のファイルの `BufReadCmd` のときである。`FocusGained` では、窓に出ているすべての画像を確かめる。
 - 印が変わったら、新しい `id` で load する。返事が届くまで、セルは古い `id` のままである。返事が届いたら、セルを新しい `id` と大きさで置き直し、`ImagePreviewChanged` を起こし、それから古い `id` を unload する。
 - 新しい `id` を読めなかったら、セルを消し、`ImagePreviewChanged` を起こしてから、古い `id` を unload する。
 - 返事を待つ間に、また印が変わったら、待っている `id` を unload し、もう一度新しい `id` で load する。
@@ -274,11 +274,12 @@ R = ceil(drawn × height / width / cell_height)
 
 GUI に画像を持たせるのは、画像を持つバッファが窓に出ている間だけである ([D3](#d3-id-は順に配り画像は窓に出ている間だけ-gui-に持たせる), [D14](#d14-窓に出ていない画像は-gui-に手放させ置き場所は残す))。
 
-- 窓に出ているとは、どれかのタブページのどれかの窓が、画像を持つバッファを出していることである。最後の decoration provider の `on_end` で決める。`on_end` は、すべての窓が出すバッファの集合を作り、前の `on_end` の集合と比べる ([D15](#d15-バッファの変化はautocmd-でなく-on_detach-と-on_end-で知る))。
-- 集合が変わった `on_end` で、窓に出ていない画像をすべて unload させる。読み込み中の `id` も unload させる。
+- 窓に出ているとは、どれかのタブページのどれかの窓が、画像を持つバッファを出していることである。
+- decoration provider の `on_end` は、すべての窓が出すバッファの集合を作り、前の `on_end` の集合と比べる。集合が変わったら、`on_end` の後に、窓に出ていない画像をすべて unload させる ([D15](#d15-バッファの変化はautocmd-でなく-on_detach-と-on_end-で知る))。読み込み中の `id` も unload させる。
+- 窓に出ているバッファが画像を手放し、ほかに持つバッファがどれも窓に出ていなければ、そのときに unload させる。
 - unload させても、画像の `id` と自然な大きさは覚える。セルは、その `id` のまま残る。`lines` は、同じ置き場所を返す。`ImagePreviewChanged` は起きない。`loaded` は真のままである。
 - 覚えた `id` は、次の返事まで配らない。GUI は、持たない `id` のセルを、背景だけで描く (neovim-gui の spec.md の [R10.10](https://github.com/gitusp/neovim-gui/blob/main/docs/spec.md#描き方-r107-r108-r1010))。
-- 画像を持つバッファが窓に出たら、その `on_end` で、新しい `id` で load する。返事が届くまで、セルは覚えた `id` と大きさのままで、文字は動かない。返事が届いたら、セルを置き直し、`ImagePreviewChanged` を起こす。覚えた `id` は、もう unload しない。
+- 画像を持つバッファが窓に出たら、その `on_end` の後に、新しい `id` で load する。返事が届くまで、セルは覚えた `id` と大きさのままで、文字は動かない。返事が届いたら、セルを置き直し、`ImagePreviewChanged` を起こす。覚えた `id` は、もう unload しない。
 - 隠れる前に読み込み中だった画像も、窓に戻ったときに、また load する。
 - 隠れている間にファイルが変わっていたら、新しいファイルを load する。返事の後に、置き場所の大きさが変わることがある。
 - 隠れている間にファイルがなくなったら、窓に戻ったときに、セルを消し、`ImagePreviewChanged` を起こす。load も unload もしない。
@@ -728,7 +729,7 @@ unload させても、置き場所は残す。
 時機は、次のように決めた。初めは、`BufHidden` と `BufWinEnter` で知った。後に、[D15](#d15-バッファの変化はautocmd-でなく-on_detach-と-on_end-で知る) で、decoration provider の `on_end` で知ることにした。
 
 - 窓に出ているかは、すべてのタブページの窓が出すバッファで決める。
-- unload させるのは、decoration provider の `on_end` である。窓に新しく出たバッファは、同じ画像をまだ持っていないことがある。markdown-style.nvim は、provider の `on_start` で画像を持つ。`on_end` は、どの provider の `on_start` よりも後に動く。そのため、隠れたバッファと同じ画像を持つバッファが窓に出れば、画像は GUI に残る。
+- unload させるのは、decoration provider の `on_end` の後である。窓に新しく出たバッファは、同じ画像をまだ持っていないことがある。markdown-style.nvim は、provider の `on_start` で画像を持つ。`on_end` は、どの provider の `on_start` よりも後に動く。そのため、隠れたバッファと同じ画像を持つバッファが窓に出れば、画像は GUI に残る。
 - `vim.schedule` は、RPC の要求でバッファを替えると、描く前に動いた。テストの偽の GUI から `nvim_command` で `:edit b.txt` を送ると、`BufWinLeave`、`BufHidden`、`BufWinEnter`、`vim.schedule` の callback、`on_end` の順だった。`nvim_input` で `:b a.txt<CR>` を打つと、`BufWinEnter` の後は、`on_end`、`vim.schedule` の callback の順だった。ピッカーのように、callback の中でバッファを替えるときも、RPC と同じと考える。`BufHidden` から `vim.schedule` で unload させる版では、`share` のシナリオが失敗した。
 - このイベントの順は、nvim 0.12.7 で、2026-12-07 に、テストの偽の GUI で、1 回ずつ確かめた。
 - 窓に出たバッファが持つ画像は、印も確かめる。GUI が手放した画像は、ファイルが変わっていなくても、新しい `id` で load する。
@@ -772,11 +773,11 @@ markdown-style.nvim と組んで確かめた。どれも、2026-12-07 に、nvim
 `on_end` では、すべてのタブページの窓が出すバッファの集合を作り、前の `on_end` の集合と比べる。
 
 - 集合が同じなら、何もしない。
-- 前の集合になかったバッファが持つ画像は、印を確かめる。GUI が手放した画像は、新しい `id` で load する。
-- 集合が変わったら、今の集合のどのバッファも持たない画像を、GUI に unload させる。
-- `hold` と `FocusGained` も、最後の `on_end` の集合で、窓に出ているかを決める。描く前に `hold` した画像は、次の `on_end` で load する。
+- 集合が変わったら、`vim.schedule` で、描いた後に画像を窓に合わせる。どの窓にも出ていない画像を、GUI に unload させる。前の集合になかったバッファが持つ画像は、印を確かめる。GUI が手放した画像は、新しい `id` で load する。
+- `on_end` の中では合わせない。印を確かめると、`ImagePreviewChanged` が起きることがある。nvim は、`on_end` の中で文字や窓を変えさせない (E565)。使い手は、その autocmd の中で置き直し、markdown-style.nvim は float を閉じる。`on_end` の中で確かめた版では、`hidegone` のシナリオが E565 の `Press ENTER` で止まった。
+- 窓に出ているかは、`win_findbuf` で今の窓を見て決める。集合は、窓が出すバッファが変わったと知るためだけに使う。
 - 描くたびに、すべての画像を窓に合わせることはしない。その時間は画像の数に比例し、集合を比べる時間は窓の数に比例する。
-- 前からの 35 個のシナリオで、`flush` の数は、この版と前の版で同じだった。2026-12-08 に、3 回ずつ動かした。
+- 前からの 33 個のシナリオの `flush` の数を、この版と前の版で比べた。2026-12-08 に、3 回ずつ動かした。`hidegone` は、この版で 1 つ多かった (下の「次のことが変わった」)。ほかの 32 個は、`cancel` と `queue` のほかは同じだった。この 2 つは、10 回ずつ動かすと、どちらの版でも 12 から 14 で揺れた。curl の速さで変わるからである ([D12](#d12-使い手も-gui-も作らない状態は扱わない))。
 
 `on_end` の時間を、この版と前の版で測った。
 
@@ -784,24 +785,32 @@ markdown-style.nvim と組んで確かめた。どれも、2026-12-07 に、nvim
 - redraw を読み捨てる UI を、120 × 40 で attach した。2 つのタブページに窓を置き、'cursorline' をオンにし、API で画像を 1 つ持った。
 - `on_end` の時間は、provider の `on_end` を包んで、`vim.uv.hrtime` で測った。カーソルを動かして `redraw` するのを、4000 回くり返した平均である。
 - CPU 時間は、カーソルを動かすキーを 1 つずつ `nvim_input` で送り、その `flush` を待つのを 2000 回くり返した、nvim の `getrusage` の平均である。
-- 2 つの版を、交互に 5 回ずつ動かした。数は中央値で、括弧の中は範囲である。
+- 2 つの版を交互に、`on_end` は 5 回ずつ、CPU 時間は 7 回ずつ動かした。数は中央値で、括弧の中は範囲である。
 
 | 測ったもの | 窓 | 前の版 | この版 |
 |---|---|---|---|
-| `on_end` 1 回 | 4 | 0.054 µs (0.045 から 0.062) | 0.61 µs (0.57 から 0.73) |
-| `on_end` 1 回 | 12 | 0.045 µs (0.042 から 0.051) | 0.89 µs (0.82 から 1.08) |
-| カーソルの移動 1 回の CPU 時間 | 4 | 67.1 µs (63.1 から 68.0) | 67.7 µs (67.5 から 69.2) |
-| カーソルの移動 1 回の CPU 時間 | 12 | 66.8 µs (62.5 から 67.3) | 67.0 µs (62.8 から 67.5) |
+| `on_end` 1 回 | 4 | 0.044 µs (0.036 から 0.046) | 0.48 µs (0.47 から 0.60) |
+| `on_end` 1 回 | 12 | 0.041 µs (0.040 から 0.044) | 0.80 µs (0.72 から 0.83) |
+| カーソルの移動 1 回の CPU 時間 | 4 | 61.1 µs (60.3 から 63.3) | 61.5 µs (61.3 から 67.4) |
+| カーソルの移動 1 回の CPU 時間 | 12 | 60.5 µs (59.5 から 61.2) | 60.9 µs (60.2 から 62.5) |
 
 - `on_end` は、窓が多いほど長くなった。
 - カーソルの移動の CPU 時間は、範囲が重なり、測れる差はない。`on_end` が増えた分は、その 1% ほどである。
 - どちらの版でも、`on_end` は `redraw` のたびに呼ばれ、キー 1 つに `flush` が 1 つ届いた。
+
+markdown-style.nvim の 99dc7f4 のテストを、この版と前の版で動かした。2026-12-08 に、nvim 0.12.7 で、1 回ずつである。
+
+- どちらの版でも、`imagefloat` だけが失敗した。markdown-style.nvim の監査 2 は、このプラグインの前の監査 2 と同じ規則だからである ([D14](#d14-窓に出ていない画像は-gui-に手放させ置き場所は残す))。
+- この版では、`imagefloat` の失敗が、1 つの `flush` の分だけ多かった。`:buffer #` でノートに戻った後、GUI が手放した `id` のセルが、2 つ目の `flush` にも出た。load を送る時機が、`BufWinEnter` から、最初に描いた後に遅れたからと考える。
+- 監査 2 をこのプラグインの規則にすると、どちらの版でも、103 個のシナリオがすべて通った。
 
 次のことが変わった。
 
 - ビューのバッファは、いつも valid である。バッファが消える前に、`on_detach` がそのビューを捨てるからである。ビューを捨てるときに、バッファが valid かを確かめる分岐を除いた。
 - `nested` でない autocmd の中で窓を閉じると、`WinClosed` も起きない。窓には、`on_detach` に当たる知らせがない。閉じた窓のビューは、そのバッファの `on_detach` まで残る。ビューの namespace は閉じた窓に限られるので、残った extmark は描かれない。その後の `ImagePreviewChanged` と `:bwipeout` は error にならず、GUI は画像を手放した。2026-12-08 に、使い捨てのシナリオで、1 回確かめた。
 - 印を確かめるのは、どの窓にも出ていなかったバッファが、窓に出たときである。前は、`BufWinEnter` のたびに確かめた。もう窓に出ているバッファを、`:split` でほかの窓にも出しても、今は確かめない。
+- 窓に出たバッファの画像は、描いた後に確かめる。前は、`BufWinEnter` で、描く前に確かめた。GUI が手放した画像は、前も今も、返事まで背景だけで描かれる。隠れている間にファイルがなくなった画像は、前は描く前にセルが消えた。今は、1 度セルが背景だけで描かれた後で消え、下の行が上がる。`hidegone` の `flush` が 1 つ増えたのは、この分である。
+- 窓に出ているバッファが画像を手放し、ほかに持つバッファがどれも窓に出ていなければ、そのときに GUI に unload させる。前は、窓が出すバッファが次に変わるまで、GUI が持った。`hiderelease` のシナリオは、前の版でも失敗した。
 - `BufReadCmd` には、autocmd でない代わりがない ([既知の制限](#既知の制限))。
 
 `ImagePreviewChanged` の中で、valid でないバッファを手放す案は、採らなかった。issue #20 の案の 1 つである。
@@ -923,8 +932,9 @@ images = [{ file = "a.png", row = 1, col = 0, cols = 40, rows = 12 }]
 | `hide` | API の使い手のバッファを `:enew` で隠すと、画像は unload され、`ImagePreviewChanged` は起きない。`:buffer` で戻ると、新しい `id` で load される。返事までは、unload した `id` のセルが同じ位置と大きさで残り、下の行も同じ grid の行にある。`loaded` は真である。返事の後は新しい `id` で置かれ、古い `id` はもう unload されない。`:split` と `:close` では unload されない。ほかのタブページで同じ画像のファイルのバッファを隠しても、使い手のバッファが窓に出ている間は unload されない | R2.4, R4.4 |
 | `hidefile` | 画像のファイルのバッファでも、`hide` と同じく、隠すと unload され、戻ると新しい `id` で load され、返事までは同じ置き場所が残る。`:split`、`:close`、`:tabnew`、`:tabclose` では unload されない | R2.4, R4.4 |
 | `hidewait` | 読み込み中の画像を持つバッファを隠すと、返事を待たずに unload される。戻ると、新しい `id` で load される | R4.4 |
-| `hidegone` | 隠れている間に画像のファイルを消すと、戻ったときに、セルが消え、`ImagePreviewChanged` が起きる。`loaded` は偽になる。load も、2 回目の unload もない | R4.3, R4.4 |
+| `hidegone` | 隠れている間に画像のファイルを消すと、戻ったときに、セルが消え、`ImagePreviewChanged` が起きる。使い手は、その autocmd の中で文字を変えられる。`loaded` は偽になる。load も、2 回目の unload もない | R4.3, R4.4 |
 | `hidenested` | `nested` でない autocmd の中で、API の使い手のバッファを `:enew` で隠すと、画像は unload される。`nested` でない autocmd の中で `:buffer` で戻すと、新しい `id` で load される | R4.4 |
+| `hiderelease` | 隠れた画像のファイルのバッファと、窓に出た使い手のバッファが、同じ画像を持つ。使い手が手放すと、画像は unload される | R4.4 |
 | `unseen` | どの窓にも出ていないバッファで持った画像は、load されない。URL の画像は取得されるが、load されない。`:buffer` でそのバッファを出すと、両方が load される | R4.4, R5.1 |
 | `share` | 画像を持つバッファから、その画像のファイルを `:edit` で開いても、戻っても、unload も load もない。decoration provider の `on_start` で同じ画像を持つバッファに `:buffer` で替えても、unload も load もない | R4.4 |
 | `src` | `hold` は、絶対パスを受け取る。相対パスの `a.png` と `./a.png`、`data:` の `src` は error になり、load も要求もしない。`api` は 1 である | R6.1 |
@@ -942,7 +952,7 @@ images = [{ file = "a.png", row = 1, col = 0, cols = 40, rows = 12 }]
 | `version` | `neovim_gui_image` が `"2"` なら、何もしない。`api` は nil である | R1.2 |
 | `nsset` | `before` で `vim.api.nvim__ns_set` を消すと、何もしない。`api` は nil である | R1.2 |
 
-2026-12-08 に、`python3 tests/run.py` で、35 個のシナリオがすべて通った。nvim 0.12.7 と curl 8.7.1 で、2 回である。
+2026-12-08 に、`python3 tests/run.py` で、36 個のシナリオがすべて通った。nvim 0.12.7 と curl 8.7.1 で、2 回である。
 
 ### 手動で確認すること
 

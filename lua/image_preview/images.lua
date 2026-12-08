@@ -102,15 +102,10 @@ local function load(img, st)
 	end
 end
 
--- The buffers that a window in any tab page showed at the last redraw.
----@type table<integer, true>
-local shown = {}
-
--- Whether a buffer in bufs holds the image.
----@param bufs table<integer, true>
-local function held_in(img, bufs)
+-- Whether a window in any tab page shows a buffer that holds the image.
+local function in_view(img)
 	for buf in pairs(img.holders) do
-		if bufs[buf] then
+		if vim.fn.win_findbuf(buf)[1] then
 			return true
 		end
 	end
@@ -136,7 +131,7 @@ end
 -- the GUI let go of it.
 ---@param img image_preview.Image
 local function check(img)
-	if not img.path or not held_in(img, shown) then
+	if not img.path or not in_view(img) then
 		return
 	end
 	local st = stamp(img.path)
@@ -189,6 +184,9 @@ end
 function M.release(img, buf)
 	img.holders[buf] = nil
 	if next(img.holders) then
+		if not in_view(img) then
+			park(img)
+		end
 		return
 	end
 	images[img.key] = nil
@@ -224,6 +222,33 @@ local function reply(data)
 	end
 end
 
+-- Whether a buffer in bufs holds the image.
+---@param bufs table<integer, true>
+local function held_in(img, bufs)
+	for buf in pairs(img.holders) do
+		if bufs[buf] then
+			return true
+		end
+	end
+	return false
+end
+
+-- The windows show other buffers. After the redraw, the GUI lets go of the images that no window
+-- shows, and loads again those of the buffers in came, which were in no window. Not in on_end: a
+-- check can fire ImagePreviewChanged, whose users may change text and windows (design.md D15).
+---@param came table<integer, true>
+local function sync(came)
+	vim.schedule(function()
+		for _, img in pairs(images) do
+			if not in_view(img) then
+				park(img)
+			elseif held_in(img, came) then
+				check(img)
+			end
+		end
+	end)
+end
+
 -- Has the GUI's replies, its cell size, the focus, and the windows reach the images, and defines
 -- the marker's group. The API needs them with no image file's buffer too.
 function M.start()
@@ -247,34 +272,30 @@ function M.start()
 		end,
 	})
 	api.nvim_create_autocmd("FocusGained", { group = group, callback = check_all })
+	-- The buffers that the windows of every tab page showed at the last redraw.
+	---@type table<integer, true>
+	local in_windows = {}
 	-- The GUI keeps only the images that a window shows (design.md 置き直す時機). nvim calls on_end
 	-- on each redraw, even where it skips BufWinEnter and BufHidden: in an autocmd that is not nested
-	-- (design.md D15). on_end comes after the buffer that took a window's place held its images,
-	-- which markdown-style.nvim does in its provider's on_start: an image it shares stays.
+	-- (design.md D15). By sync, the buffer that took a window's place held its images, which
+	-- markdown-style.nvim does in its provider's on_start: an image it shares stays.
 	api.nvim_set_decoration_provider(api.nvim_create_namespace("image_preview.images"), {
 		on_end = function()
-			local now, came, changed = {}, {}, false
+			local now, came, moved = {}, {}, false
 			for _, win in ipairs(api.nvim_list_wins()) do
 				local buf = api.nvim_win_get_buf(win)
 				now[buf] = true
-				if not shown[buf] then
+				if not in_windows[buf] then
 					came[buf] = true
-					changed = true
+					moved = true
 				end
 			end
-			for buf in pairs(shown) do
-				changed = changed or not now[buf]
+			for buf in pairs(in_windows) do
+				moved = moved or not now[buf]
 			end
-			shown = now
-			if not changed then
-				return
-			end
-			for _, img in pairs(images) do
-				if held_in(img, came) then
-					check(img)
-				elseif not held_in(img, now) then
-					park(img)
-				end
+			in_windows = now
+			if moved then
+				sync(came)
 			end
 		end,
 	})
