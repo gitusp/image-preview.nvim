@@ -42,7 +42,7 @@ end
 local function drop(win)
 	local v = views[win]
 	views[win] = nil
-	if v and api.nvim_buf_is_valid(v.buf) then
+	if v then
 		api.nvim_buf_clear_namespace(v.buf, v.ns, 0, -1)
 	end
 end
@@ -126,6 +126,12 @@ local function open_file(buf)
 	local src = vim.fs.normalize(api.nvim_buf_get_name(buf), { expand_env = false })
 	local img = ip.hold(src, buf)
 	buffers[buf] = { src = src, img = img }
+	-- nvim detaches even where it skips BufUnload: in an autocmd that is not nested (design.md D15).
+	api.nvim_buf_attach(buf, false, {
+		on_detach = function()
+			detach(buf)
+		end,
+	})
 	set_row(buf, img)
 	bo.modifiable = false
 	sync_all(vim.fn.win_findbuf(buf))
@@ -171,11 +177,6 @@ function M.start()
 	autocmd({ "BufWinEnter", "WinNew" }, {
 		callback = function()
 			sync(api.nvim_get_current_win())
-		end,
-	})
-	autocmd("BufUnload", {
-		callback = function(args)
-			detach(args.buf)
 		end,
 	})
 	autocmd("WinClosed", {

@@ -1,7 +1,14 @@
-description = "どの窓も出さないバッファの画像のファイルを消すと、窓に戻ったときに、セルが消え、ImagePreviewChanged が起きる。unload した id は、もう unload しない"
+description = "どの窓も出さないバッファの画像のファイルを消すと、窓に戻ったときに、セルが消え、ImagePreviewChanged が起きる。使い手は、その中で文字を変えられる。unload した id は、もう unload しない"
 requirements = ["R4.3", "R4.4"]
 size = [60, 20]
 open = "note.txt"
+# 使い手は、ImagePreviewChanged の中で、文字も窓も変えてよい。
+before = """
+scratch = vim.api.nvim_create_buf(false, true)
+vim.api.nvim_create_autocmd("User", { pattern = "ImagePreviewChanged", callback = function()
+	vim.api.nvim_buf_set_lines(scratch, -1, -1, false, { "changed" })
+end })
+"""
 
 [files]
 "a.png" = { png = [70, 28] }
@@ -36,3 +43,8 @@ loads = 1
 unloads = [0]
 lua = "return { require('image_preview').loaded(consumer.imgs[1]), consumer.events }"
 equals = [false, ["{dir}/a.png", "{dir}/a.png"]]
+
+[[probe]]
+step = 4
+lua = "return vim.api.nvim_buf_get_lines(scratch, 0, -1, false)"
+equals = ["", "changed", "changed"]

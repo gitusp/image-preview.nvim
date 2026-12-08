@@ -1,0 +1,37 @@
+description = "隠れたバッファと、窓に出たバッファが、同じ画像を持つ。窓に出たバッファが手放すと、画像は unload される"
+requirements = ["R4.4"]
+size = [60, 20]
+open = "a.png"
+
+[files]
+"a.png" = { png = [70, 28] }
+"note.txt" = "note\n"
+
+# 画像のファイルのバッファは、隠れたまま画像を持つ。
+[[step]]
+command = "edit note.txt"
+
+[[step]]
+lua = "consumer.hold('{dir}/a.png')"
+
+[[step]]
+lua = "consumer.release()"
+
+[[probe]]
+step = 1
+held = []
+unloads = [0]
+
+[[probe]]
+step = 2
+images = [{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 }]
+held = ["a.png"]
+ids = [0, 1]
+
+[[probe]]
+step = 3
+held = []
+unloads = [0, 1]
+marked = 0
+lua = "return vim.fn.bufloaded('a.png')"
+equals = 1

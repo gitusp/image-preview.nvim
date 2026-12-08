@@ -1,0 +1,66 @@
+description = "nested でない autocmd の中で画像のファイルのバッファを消すと、nvim は BufUnload を起こさない。それでも、バッファはすぐに画像を手放す。API の使い手が同じ画像を持つなら、その後に画像のセルが変わっても、error にならない"
+requirements = ["R3.1", "R4.2"]
+size = [60, 20]
+open = "a.png"
+before = """
+function delete_png()
+	vim.api.nvim_create_autocmd("User", { pattern = "Delete", once = true, callback = function()
+		local b = vim.fn.bufnr("a.png")
+		vim.cmd("edit t.txt")
+		vim.api.nvim_buf_delete(b, { force = true })
+	end })
+	vim.cmd("doautocmd User Delete")
+end
+"""
+
+[files]
+"a.png" = { png = [70, 28] }
+"t.txt" = "text\n"
+
+# 画像を持つのは、画像のファイルのバッファだけである。
+[[step]]
+lua = "delete_png()"
+
+[[step]]
+command = "edit a.png"
+
+# 右の窓は、画像のファイルを出したままである。
+[[step]]
+command = "vsplit | enew"
+
+[[step]]
+lua = "consumer.hold('{dir}/a.png')"
+
+[[step]]
+lua = "vim.cmd('wincmd l') delete_png()"
+
+# 11 × 21 ポイントのセル。C = ceil(70 / 11) = 7、drawn = min(77, 70) = 70、R = ceil(28 / 21) = 2。
+[[step]]
+client_info = { neovim_gui_scale = "1", neovim_gui_image = "1", neovim_gui_cell_width = "11", neovim_gui_cell_height = "21" }
+
+[[step]]
+lua = "consumer.release()"
+
+[[probe]]
+step = 1
+held = []
+unloads = [0]
+marked = 0
+
+[[probe]]
+step = 5
+images = [{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 }]
+held = ["a.png"]
+ids = [0, 1]
+lua = "return vim.fn.bufexists('a.png')"
+equals = 0
+
+[[probe]]
+step = 6
+images = [{ file = "a.png", row = 1, col = 0, cols = 7, rows = 2 }]
+
+[[probe]]
+step = 7
+held = []
+unloads = [0, 1]
+marked = 0
