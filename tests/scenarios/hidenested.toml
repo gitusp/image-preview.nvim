@@ -1,0 +1,37 @@
+description = "nested でない autocmd の中で、API の使い手のバッファを隠すと、画像は unload される。nested でない autocmd の中で窓に戻すと、新しい id で load される"
+requirements = ["R4.4"]
+size = [60, 20]
+open = "note.txt"
+before = """
+function in_autocmd(command)
+	vim.api.nvim_create_autocmd("User", { pattern = "Switch", once = true, callback = function()
+		vim.cmd(command)
+	end })
+	vim.cmd("doautocmd User Switch")
+end
+"""
+
+[files]
+"a.png" = { png = [70, 28] }
+"note.txt" = "note\nbelow\n"
+
+[[step]]
+lua = "consumer.hold('{dir}/a.png')"
+
+[[step]]
+lua = "in_autocmd('enew')"
+
+[[step]]
+lua = "in_autocmd('buffer note.txt')"
+
+[[probe]]
+step = 2
+held = []
+unloads = [0]
+
+[[probe]]
+step = 3
+images = [{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 }]
+held = ["a.png"]
+ids = [0, 1]
+unloads = [0]
