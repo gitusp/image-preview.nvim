@@ -1,4 +1,4 @@
-description = "名前が / で始まらないバッファは、画像のファイルのバッファにしない。zip の中の PNG は、zip.vim が読む"
+description = "名前が / で始まらないバッファは、画像のファイルのバッファにしない。zip の中の PNG は、nvim の zip プラグインが読む"
 requirements = ["R2.1"]
 size = [60, 20]
 open = "note.txt"
@@ -11,11 +11,11 @@ open = "note.txt"
 lua = "vim.fn.system({ 'zip', '-q', '-j', '{dir}/a.zip', '{dir}/a.png' })"
 
 [[step]]
-command = "edit zipfile://{dir}/a.zip::a.png"
+command = "edit zip://{dir}/a.zip/a.png"
 
 [[probe]]
 step = 2
 loads = 0
 marked = 0
 lua = "return { vim.api.nvim_buf_get_name(0), vim.bo.buftype, vim.api.nvim_buf_get_lines(0, 0, 1, false)[1]:find('PNG', 1, true) ~= nil }"
-equals = ["zipfile://{dir}/a.zip::a.png", "", true]
+equals = ["zip://{dir}/a.zip/a.png", "nowrite", true]

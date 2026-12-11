@@ -123,7 +123,7 @@ local function open_file(buf)
 	bo.buftype = "nowrite"
 	bo.swapfile = false
 	bo.undolevels = -1
-	local src = vim.fs.normalize(api.nvim_buf_get_name(buf), { expand_env = false })
+	local src = vim.fs.normalize(api.nvim_buf_get_name(buf), { plain = true })
 	local img = ip.hold(src, buf)
 	buffers[buf] = { src = src, img = img }
 	-- nvim detaches even where it skips BufUnload: in an autocmd that is not nested (design.md D15).
@@ -151,7 +151,7 @@ function M.start()
 	autocmd("BufReadCmd", {
 		pattern = IMAGE_FILES,
 		callback = function(args)
-			-- zip.vim reads a zipfile:// name, which *.png also matches.
+			-- nvim's zip plugin reads a zip:// name, which *.png also matches.
 			if args.match:sub(1, 1) == "/" then
 				open_file(args.buf)
 			end
