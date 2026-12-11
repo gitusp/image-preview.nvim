@@ -151,7 +151,7 @@ function M.start()
 	autocmd("BufReadCmd", {
 		pattern = IMAGE_FILES,
 		callback = function(args)
-			-- zip.vim reads a zipfile:// name, which *.png also matches.
+			-- nvim's zip plugin reads a zip:// name, which *.png also matches.
 			if args.match:sub(1, 1) == "/" then
 				open_file(args.buf)
 			end
