@@ -75,15 +75,15 @@ end
 ---@return table[]
 function M.lines(id, cols, rows)
 	local head = " " .. digits(id)
-	local tails = {}
+	local tails = { "" }
 	local width = digits(cols)
 	for c = 0, cols - 1 do
-		tails[c + 1] = digits(c) .. width
+		tails[c + 2] = digits(c) .. width
 	end
 	local out = {}
 	for r = 0, rows - 1 do
 		local prefix = head .. digits(r)
-		out[r + 1] = { { prefix .. table.concat(tails, prefix), GROUP } }
+		out[r + 1] = { { table.concat(tails, prefix), GROUP } }
 	end
 	return out
 end
